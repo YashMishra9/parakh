@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
 import Database from "better-sqlite3";
@@ -13,11 +14,6 @@ import type {
 } from "../shared/types.js";
 import { cf, HandleNotFound } from "./cf/client.js";
 import { compactSubmission, type DigestSubmission } from "./digest.js";
-
-const DB_PATH = path.resolve(
-  process.env.DATA_DIR ?? path.resolve(process.cwd(), "data"),
-  "cache.db",
-);
 
 export interface CacheRead<T> {
   payload: T;
@@ -40,13 +36,51 @@ interface CacheRow {
 }
 
 let dbInstance: Database.Database | null = null;
+let dbPathInUse: string | null = null;
+
+function ensureWritableDir(dir: string): boolean {
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.accessSync(dir, fs.constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function resolveCachePath(): string {
+  const candidates: string[] = [];
+  const envDir = process.env.DATA_DIR?.trim();
+  if (envDir) {
+    candidates.push(path.resolve(envDir));
+  }
+  candidates.push(path.resolve(process.cwd(), "data"));
+  candidates.push(path.join(os.tmpdir(), "parakh-data"));
+
+  for (const dir of candidates) {
+    if (ensureWritableDir(dir)) {
+      return path.join(dir, "cache.db");
+    }
+  }
+  return path.join(os.tmpdir(), "cache.db");
+}
 
 function getDb(): Database.Database {
-  if (dbInstance) {
+  if (dbInstance && dbPathInUse && fs.existsSync(dbPathInUse)) {
     return dbInstance;
   }
-  fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
-  const db = new Database(DB_PATH);
+  if (dbInstance) {
+    try {
+      dbInstance.close();
+    } catch {
+      // ignore close error on deleted/stale handle
+    }
+    dbInstance = null;
+    dbPathInUse = null;
+  }
+
+  const dbPath = resolveCachePath();
+  const db = new Database(dbPath);
   db.exec(`
     CREATE TABLE IF NOT EXISTS cache (
       key        TEXT PRIMARY KEY,
@@ -55,13 +89,20 @@ function getDb(): Database.Database {
     );
   `);
   dbInstance = db;
+  dbPathInUse = dbPath;
   return db;
+}
+
+export function initCache(): string {
+  getDb();
+  return dbPathInUse as string;
 }
 
 export function closeCache(): void {
   if (dbInstance) {
     dbInstance.close();
     dbInstance = null;
+    dbPathInUse = null;
   }
 }
 

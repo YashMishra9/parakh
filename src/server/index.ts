@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import { APP_NAME } from "../shared/config.js";
 import { buildTargetPlan } from "./analysis.js";
-import { getRating, getSubmissions, getUser } from "./cache.js";
+import { getRating, getSubmissions, getUser, initCache } from "./cache.js";
 import { renderCardPng } from "./card.js";
 import { buildDigest } from "./digest.js";
 import { getJob, mapAnalysisError, startOrGetJob, waitForJob } from "./jobs.js";
@@ -176,6 +176,9 @@ if (isProduction) {
   }
 }
 
-app.listen(port, () => {
-  console.log(`server listening on :${port}`);
+const cachePath = initCache();
+console.log(`cache ready at ${cachePath}`);
+
+app.listen(port, "0.0.0.0", () => {
+  console.log(`server listening on 0.0.0.0:${port}`);
 });

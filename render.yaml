@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: parakh
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: "npm ci && npm run build"
+    startCommand: "node dist/server/index.js"
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
