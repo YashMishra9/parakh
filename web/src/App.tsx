@@ -1,0 +1,646 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { APP_NAME } from "../../src/shared/config.js";
+import { fetchJob, startAnalysis } from "./api.js";
+import { Heatmap } from "./components/Heatmap.js";
+import { NextTwenty, UpsolveQueue, WeakSpots } from "./components/Lists.js";
+import { SpeedSection, TrendSection } from "./components/TrendSpeed.js";
+import { ShareCardModal } from "./components/ShareCardModal.js";
+import { TargetPlanner } from "./components/TargetPlanner.js";
+import { STALE_FIXTURE, THIN_FIXTURE } from "./fixtures.js";
+import type { FullAnalysis, JobError, JobSnapshot } from "./types.js";
+
+function humanizeAge(seconds: number): string {
+  if (seconds < 60) {
+    return `${seconds} seconds`;
+  }
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) {
+    return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+  }
+  const hours = Math.round(seconds / 3600);
+  if (hours < 48) {
+    return `${hours} ${hours === 1 ? "hour" : "hours"}`;
+  }
+  const days = Math.round(seconds / 86400);
+  return `${days} days`;
+}
+
+function getHandleFromPath(pathname: string): string | null {
+  const match = pathname.match(/^\/h\/([^/]+)\/?$/);
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+function RefreshIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+      <polyline points="21 3 21 9 15 9" />
+    </svg>
+  );
+}
+
+function CardIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <line x1="7" y1="9" x2="17" y2="9" />
+      <line x1="7" y1="13" x2="13" y2="13" />
+    </svg>
+  );
+}
+
+function Header(props: {
+  handle: string;
+  rating: number | null;
+  maxRating: number | null;
+  ageSeconds: number | null;
+  onHome: () => void;
+  onRefresh: () => void;
+  onShareCard?: () => void;
+}) {
+  const ratingText =
+    props.rating != null
+      ? `rating ${props.rating}${props.maxRating != null ? ` \u00b7 max ${props.maxRating}` : ""}`
+      : "unrated";
+
+  return (
+    <header className="site-header">
+      <div className="header-left">
+        <a
+          href="/"
+          className="header-wordmark"
+          onClick={(e) => {
+            e.preventDefault();
+            props.onHome();
+          }}
+        >
+          {APP_NAME}
+        </a>
+        <span className="header-handle">{props.handle}</span>
+        <span className="header-rating">{ratingText}</span>
+      </div>
+      <div className="header-right">
+        {props.ageSeconds != null && (
+          <span className="header-age">{humanizeAge(props.ageSeconds)} ago</span>
+        )}
+        <button
+          type="button"
+          className="btn btn-compact header-text-btn"
+          onClick={props.onRefresh}
+        >
+          refresh
+        </button>
+        <button
+          type="button"
+          className="btn btn-compact header-text-btn"
+          onClick={props.onShareCard}
+          disabled={!props.onShareCard}
+        >
+          card
+        </button>
+        <button
+          type="button"
+          className="header-icon-btn"
+          onClick={props.onRefresh}
+          aria-label="Refresh"
+        >
+          <RefreshIcon />
+        </button>
+        <button
+          type="button"
+          className="header-icon-btn"
+          onClick={props.onShareCard}
+          disabled={!props.onShareCard}
+          aria-label="Share card"
+        >
+          <CardIcon />
+        </button>
+      </div>
+    </header>
+  );
+}
+
+function RetryButton(props: { initialSeconds: number; onRetry: () => void }) {
+  const [remaining, setRemaining] = useState(props.initialSeconds);
+
+  useEffect(() => {
+    setRemaining(props.initialSeconds);
+  }, [props.initialSeconds]);
+
+  useEffect(() => {
+    if (remaining <= 0) {
+      return;
+    }
+    const timer = setTimeout(() => setRemaining((n) => n - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [remaining]);
+
+  return (
+    <div className="state-actions">
+      <button
+        type="button"
+        className="btn"
+        disabled={remaining > 0}
+        onClick={props.onRetry}
+      >
+        Try again
+      </button>
+      {remaining > 0 && (
+        <span className="state-countdown">retrying in {remaining}s</span>
+      )}
+    </div>
+  );
+}
+
+function Landing(props: {
+  initialValue: string;
+  onSubmit: (handle: string) => void;
+}) {
+  const [value, setValue] = useState(props.initialValue);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = value.trim();
+    if (trimmed) {
+      props.onSubmit(trimmed);
+    }
+  };
+
+  const tryExample = (handle: string) => {
+    setValue(handle);
+    props.onSubmit(handle);
+  };
+
+  return (
+    <div className="landing-shell">
+      <div className="landing-spacer" />
+      <main className="landing-core">
+        <span className="landing-wordmark">{APP_NAME}</span>
+        <h1 className="landing-heading">Find out what you actually fail at.</h1>
+        <p className="landing-sub">
+          A Codeforces handle in. The tags and the ratings where you lose, and twenty problems to fix it.
+        </p>
+        <form className="landing-form" onSubmit={handleSubmit}>
+          <input
+            ref={inputRef}
+            className="handle-input"
+            type="text"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            placeholder="handle"
+            aria-label="Codeforces handle"
+            autoComplete="off"
+            spellCheck={false}
+          />
+          <button type="submit" className="btn btn-primary">
+            Analyze
+          </button>
+        </form>
+        <p className="landing-meta">Public data only. No login. Cached for 30 minutes.</p>
+        <p className="landing-examples">
+          Try{" "}
+          <button type="button" className="btn-link mono" onClick={() => tryExample("tourist")}>
+            tourist
+          </button>
+          ,{" "}
+          <button type="button" className="btn-link mono" onClick={() => tryExample("Fefer_Ivan")}>
+            Fefer_Ivan
+          </button>
+          , or your own.
+        </p>
+      </main>
+      <footer className="landing-footer">
+        Built on the public Codeforces API. Not affiliated with Codeforces.
+      </footer>
+    </div>
+  );
+}
+
+function LoadingView(props: {
+  handle: string;
+  stage: JobSnapshot["stage"];
+  fetched: number;
+  tagCount?: number;
+  onHome: () => void;
+  onRefresh: () => void;
+}) {
+  const stageLabel =
+    props.stage === "submissions"
+      ? "Reading submissions"
+      : props.stage === "problems"
+        ? "Reading the problem set"
+        : props.stage === "tags"
+          ? props.tagCount
+            ? `Scoring ${props.tagCount} tags`
+            : "Scoring tags"
+          : "Picking 20 problems";
+
+  return (
+    <div className="page">
+      <Header
+        handle={props.handle}
+        rating={null}
+        maxRating={null}
+        ageSeconds={null}
+        onHome={props.onHome}
+        onRefresh={props.onRefresh}
+      />
+      <div className="loading-status">
+        <div className="stage-line">
+          <span className="stage-left">
+            <span className="spinner" aria-hidden="true" />
+            <span>{stageLabel}</span>
+          </span>
+          {props.stage === "submissions" && props.fetched > 0 && (
+            <span className="mono">{props.fetched.toLocaleString("en-US")}</span>
+          )}
+        </div>
+        <p className="loading-note">
+          First run takes about 20 seconds. That is one request every two seconds, which is Codeforces&apos; rule, not ours.
+        </p>
+      </div>
+      <div className="skeleton-bar" aria-hidden="true" />
+      <div className="skeleton-grid" aria-hidden="true">
+        {Array.from({ length: 48 }, (_, i) => (
+          <div key={i} className="skeleton-cell" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function NotFoundView(props: { handle: string; onReset: () => void }) {
+  return (
+    <main className="centered-state">
+      <div className="centered-state-inner">
+        <h1 className="state-heading">No such handle.</h1>
+        <p className="state-body">
+          Codeforces has no user called <span className="mono">{props.handle}</span>.
+        </p>
+        <p className="state-muted">
+          Handles are case-insensitive, but the spelling has to match. Copy it from the profile URL of your last contest.
+        </p>
+        <button type="button" className="btn" onClick={props.onReset}>
+          Try another handle
+        </button>
+      </div>
+    </main>
+  );
+}
+
+function ErrorView(props: {
+  handle: string;
+  kind: "nofetch" | "ratelimited" | "error";
+  errorId?: string;
+  onHome: () => void;
+  onRetry: () => void;
+}) {
+  return (
+    <div className="page">
+      <Header
+        handle={props.handle}
+        rating={null}
+        maxRating={null}
+        ageSeconds={null}
+        onHome={props.onHome}
+        onRefresh={props.onRetry}
+      />
+      <section className="section-state">
+        {props.kind === "nofetch" && (
+          <>
+            <h1 className="state-heading">Codeforces did not answer.</h1>
+            <p className="state-body">
+              Nothing was computed from a partial history, because a partial history gives a wrong diagnosis.
+            </p>
+            <RetryButton initialSeconds={30} onRetry={props.onRetry} />
+          </>
+        )}
+        {props.kind === "ratelimited" && (
+          <>
+            <h1 className="state-heading">Codeforces is rate limiting us.</h1>
+            <p className="state-body">
+              Wait a minute and try again. The page is fine; their API is asking us to slow down.
+            </p>
+            <RetryButton initialSeconds={60} onRetry={props.onRetry} />
+          </>
+        )}
+        {props.kind === "error" && (
+          <>
+            <h1 className="state-heading">Something broke on our side.</h1>
+            <p className="state-body">
+              The error id is <span className="mono">{props.errorId ?? "a1b2c3d4"}</span>. Send it to whoever runs this.
+            </p>
+          </>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function ResultView(props: {
+  data: FullAnalysis;
+  onHome: () => void;
+  onRefresh: () => void;
+}) {
+  const [cardOpen, setCardOpen] = useState(false);
+  const { data } = props;
+  const isThinHistory = data.diagnosis.kind === "thin-history";
+  const hasNoContests =
+    data.user.rating == null && data.upsolve.length === 0 && data.speed.length === 0;
+
+  return (
+    <div className="page">
+      <Header
+        handle={data.user.handle}
+        rating={data.user.rating}
+        maxRating={data.user.maxRating}
+        ageSeconds={data.cache.ageSeconds}
+        onHome={props.onHome}
+        onRefresh={props.onRefresh}
+        onShareCard={() => setCardOpen(true)}
+      />
+
+      {data.cache.status === "stale" && (
+        <div className="banner" role="status">
+          <span className="banner-amber-text">
+            Showing data from {humanizeAge(data.cache.ageSeconds)} ago. Codeforces is not answering right now.
+          </span>
+          <button type="button" className="btn-link" onClick={props.onRefresh}>
+            Refresh
+          </button>
+        </div>
+      )}
+
+      {!isThinHistory && hasNoContests && (
+        <div className="banner" role="status">
+          <span className="banner-amber-text">
+            No rated contests yet. The map works from practice submissions; the upsolve queue needs contests and stays empty.
+          </span>
+        </div>
+      )}
+
+      <section className="block block-first diagnosis-block">
+        <h2 className="block-title">The diagnosis</h2>
+        {isThinHistory ? (
+          <>
+            <p className="diagnosis-sentence">
+              {data.coverage.counted} submissions is not enough to diagnose.
+            </p>
+            <p className="diagnosis-sub">
+              Fifty is where it starts saying something. Everything below is real, there is just not enough of it.
+            </p>
+          </>
+        ) : (
+          <p className="diagnosis-sentence">{data.diagnosis.sentence}</p>
+        )}
+      </section>
+
+      <Heatmap bands={data.bands} cells={data.cells} grid={data.grid} />
+      <WeakSpots weak={data.weak} />
+      <NextTwenty
+        items={data.next}
+        meta={data.nextMeta}
+        hidden={isThinHistory || data.diagnosis.kind === "empty"}
+      />
+      <UpsolveQueue items={data.upsolve} noContests={hasNoContests} />
+      <TrendSection rows={data.trend} thin={isThinHistory} />
+      <SpeedSection
+        rows={data.speed}
+        bands={data.bands}
+        noContests={hasNoContests}
+        thin={isThinHistory}
+      />
+      <TargetPlanner
+        handle={data.user.handle}
+        currentRating={data.user.rating}
+        hidden={isThinHistory}
+      />
+      {cardOpen && (
+        <ShareCardModal
+          handle={data.user.handle}
+          diagnosisKind={data.diagnosis.kind}
+          onClose={() => setCardOpen(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+export function App() {
+  const [locationKey, setLocationKey] = useState(
+    () => `${window.location.pathname}${window.location.search}`,
+  );
+  const [loading, setLoading] = useState<JobSnapshot>({
+    state: "queued",
+    stage: "submissions",
+    fetched: 0,
+  });
+  const [result, setResult] = useState<FullAnalysis | null>(null);
+  const [jobError, setJobError] = useState<JobError | null>(null);
+  const [runNonce, setRunNonce] = useState(0);
+
+  useEffect(() => {
+    const onPop = () => {
+      setLocationKey(`${window.location.pathname}${window.location.search}`);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  const navigate = (to: string) => {
+    window.history.pushState({}, "", to);
+    setLocationKey(to);
+  };
+
+  const url = new URL(locationKey, window.location.origin);
+  const forcedState = url.searchParams.get("state");
+  const routeHandle = getHandleFromPath(url.pathname);
+
+  useEffect(() => {
+    if (forcedState || !routeHandle) {
+      return;
+    }
+
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    setResult(null);
+    setJobError(null);
+    setLoading({ state: "queued", stage: "submissions", fetched: 0 });
+
+    const run = async () => {
+      try {
+        const { jobId } = await startAnalysis(routeHandle);
+        const poll = async () => {
+          if (cancelled) {
+            return;
+          }
+          try {
+            const snap = await fetchJob(jobId);
+            if (cancelled) {
+              return;
+            }
+            setLoading(snap);
+            if (snap.state === "done" && snap.result) {
+              setResult(snap.result);
+              return;
+            }
+            if (snap.state === "error" && snap.error) {
+              setJobError(snap.error);
+              return;
+            }
+            timer = setTimeout(poll, 350);
+          } catch {
+            if (!cancelled) {
+              setJobError({ code: "FETCH_FAILED", status: 503 });
+            }
+          }
+        };
+        await poll();
+      } catch {
+        if (!cancelled) {
+          setJobError({ code: "FETCH_FAILED", status: 503 });
+        }
+      }
+    };
+
+    void run();
+
+    return () => {
+      cancelled = true;
+      if (timer) {
+        clearTimeout(timer);
+      }
+    };
+  }, [routeHandle, forcedState, runNonce]);
+
+  const goHome = () => navigate("/");
+  const analyzeHandle = (handle: string) => {
+    navigate(`/h/${encodeURIComponent(handle)}`);
+    setRunNonce((n) => n + 1);
+  };
+  const refresh = () => {
+    if (forcedState) {
+      if (routeHandle) {
+        navigate(`/h/${encodeURIComponent(routeHandle)}`);
+      } else {
+        navigate("/");
+      }
+      return;
+    }
+    setRunNonce((n) => n + 1);
+  };
+
+  if (forcedState === "landing") {
+    return <Landing initialValue="" onSubmit={analyzeHandle} />;
+  }
+  if (forcedState === "loading") {
+    return (
+      <LoadingView
+        handle={routeHandle ?? "Fefer_Ivan"}
+        stage="submissions"
+        fetched={8412}
+        onHome={goHome}
+        onRefresh={refresh}
+      />
+    );
+  }
+  if (forcedState === "notfound") {
+    return <NotFoundView handle={routeHandle ?? "zzzznotarealhandle"} onReset={goHome} />;
+  }
+  if (forcedState === "thin") {
+    return <ResultView data={THIN_FIXTURE} onHome={goHome} onRefresh={refresh} />;
+  }
+  if (forcedState === "nofetch") {
+    return (
+      <ErrorView
+        handle={routeHandle ?? "Fefer_Ivan"}
+        kind="nofetch"
+        onHome={goHome}
+        onRetry={refresh}
+      />
+    );
+  }
+  if (forcedState === "ratelimited") {
+    return (
+      <ErrorView
+        handle={routeHandle ?? "Fefer_Ivan"}
+        kind="ratelimited"
+        onHome={goHome}
+        onRetry={refresh}
+      />
+    );
+  }
+  if (forcedState === "stale") {
+    return <ResultView data={STALE_FIXTURE} onHome={goHome} onRefresh={refresh} />;
+  }
+  if (forcedState === "error") {
+    return (
+      <ErrorView
+        handle={routeHandle ?? "Fefer_Ivan"}
+        kind="error"
+        errorId="a1b2c3d4"
+        onHome={goHome}
+        onRetry={refresh}
+      />
+    );
+  }
+
+  if (!routeHandle) {
+    return <Landing initialValue="" onSubmit={analyzeHandle} />;
+  }
+
+  if (jobError) {
+    if (jobError.code === "HANDLE_NOT_FOUND") {
+      return <NotFoundView handle={routeHandle} onReset={goHome} />;
+    }
+    if (jobError.code === "RATE_LIMITED") {
+      return (
+        <ErrorView
+          handle={routeHandle}
+          kind="ratelimited"
+          onHome={goHome}
+          onRetry={refresh}
+        />
+      );
+    }
+    if (jobError.code === "INTERNAL") {
+      return (
+        <ErrorView
+          handle={routeHandle}
+          kind="error"
+          errorId={jobError.id}
+          onHome={goHome}
+          onRetry={refresh}
+        />
+      );
+    }
+    return (
+      <ErrorView
+        handle={routeHandle}
+        kind="nofetch"
+        onHome={goHome}
+        onRetry={refresh}
+      />
+    );
+  }
+
+  if (!result) {
+    return (
+      <LoadingView
+        handle={routeHandle}
+        stage={loading.stage}
+        fetched={loading.fetched}
+        onHome={goHome}
+        onRefresh={refresh}
+      />
+    );
+  }
+
+  return <ResultView data={result} onHome={goHome} onRefresh={refresh} />;
+}

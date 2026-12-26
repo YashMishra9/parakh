@@ -1,0 +1,117 @@
+import type { FullAnalysis } from "./types.js";
+
+const BASE_BANDS = [
+  "800-1000",
+  "1000-1200",
+  "1200-1400",
+  "1400-1600",
+  "1600-1800",
+  "1800-2000",
+  "2000-2200",
+  "2200-2400",
+  "2400-2600",
+];
+
+export const STALE_FIXTURE: FullAnalysis = {
+  handle: "Fefer_Ivan",
+  generatedAt: "2026-12-26T13:20:11.000Z",
+  cache: { status: "stale", ageSeconds: 7200 },
+  user: {
+    handle: "Fefer_Ivan",
+    rating: 2174,
+    maxRating: 2476,
+    rank: "master",
+    maxRank: "international master",
+    registeredAt: "2012-01-13",
+    lastSubmissionAt: "2022-05-15",
+  },
+  coverage: {
+    submissions: 1919,
+    counted: 1916,
+    unrated: 536,
+    aboveRange: 189,
+    tags: 32,
+    cells: 125,
+    gridCells: 193,
+  },
+  bands: BASE_BANDS,
+  diagnosis: {
+    kind: "standard",
+    sentence: "Your worst band is strings at 2200\u20132400: 92% failed over 24 attempts.",
+    cell: { tag: "strings", band: "2200-2400", attempts: 24, failures: 22, rate: 22 / 24 },
+  },
+  cells: [
+    { tag: "number theory", band: "2200-2400", attempts: 9, failures: 9, rate: 1, bandRate: 0.718, excess: 0.282, eligible: true, thin: true },
+    { tag: "strings", band: "2200-2400", attempts: 24, failures: 22, rate: 22 / 24, bandRate: 0.718, excess: 0.198, eligible: true, thin: false },
+    { tag: "sortings", band: "2200-2400", attempts: 39, failures: 34, rate: 34 / 39, bandRate: 0.718, excess: 0.153, eligible: true, thin: false },
+    { tag: "strings", band: "1400-1600", attempts: 13, failures: 11, rate: 11 / 13, bandRate: 0.493, excess: 0.354, eligible: true, thin: false },
+    { tag: "hashing", band: "2200-2400", attempts: 25, failures: 21, rate: 0.84, bandRate: 0.718, excess: 0.122, eligible: true, thin: false },
+    { tag: "graphs", band: "2200-2400", attempts: 33, failures: 27, rate: 27 / 33, bandRate: 0.718, excess: 0.1, eligible: true, thin: false },
+  ],
+  grid: [
+    { tag: "number theory", band: "2200-2400", attempts: 9, failures: 9 },
+    { tag: "strings", band: "2200-2400", attempts: 24, failures: 22 },
+    { tag: "sortings", band: "2200-2400", attempts: 39, failures: 34 },
+    { tag: "strings", band: "1400-1600", attempts: 13, failures: 11 },
+    { tag: "hashing", band: "2200-2400", attempts: 25, failures: 21 },
+    { tag: "graphs", band: "2200-2400", attempts: 33, failures: 27 },
+  ],
+  weak: [
+    { rank: 1, tag: "number theory", band: "2200-2400", attempts: 9, failures: 9, rate: 1, bandRate: 0.718, excess: 0.282, eligible: true, thin: true },
+    { rank: 2, tag: "strings", band: "2200-2400", attempts: 24, failures: 22, rate: 22 / 24, bandRate: 0.718, excess: 0.198, eligible: true, thin: false },
+    { rank: 3, tag: "sortings", band: "2200-2400", attempts: 39, failures: 34, rate: 34 / 39, bandRate: 0.718, excess: 0.153, eligible: true, thin: false },
+  ],
+  next: [],
+  nextMeta: null,
+  upsolve: [],
+  trend: [],
+  speed: [],
+  target: null,
+};
+
+export const THIN_FIXTURE: FullAnalysis = {
+  handle: "new_coder",
+  generatedAt: "2026-12-26T13:20:11.000Z",
+  cache: { status: "fresh", ageSeconds: 0 },
+  user: {
+    handle: "new_coder",
+    rating: null,
+    maxRating: null,
+    rank: null,
+    maxRank: null,
+    registeredAt: "2026-12-01",
+    lastSubmissionAt: "2026-12-25",
+  },
+  coverage: {
+    submissions: 14,
+    counted: 12,
+    unrated: 0,
+    aboveRange: 0,
+    tags: 3,
+    cells: 1,
+    gridCells: 3,
+  },
+  bands: ["800-1000", "1000-1200", "1200-1400", "1400-1600"],
+  diagnosis: {
+    kind: "thin-history",
+    sentence: "12 submissions is not enough to diagnose. Fifty is where it starts saying something.",
+    cell: null,
+  },
+  cells: [
+    { tag: "implementation", band: "800-1000", attempts: 8, failures: 3, rate: 0.375, bandRate: 0.375, excess: 0, eligible: true, thin: true },
+  ],
+  grid: [
+    { tag: "implementation", band: "800-1000", attempts: 8, failures: 3 },
+    { tag: "math", band: "800-1000", attempts: 3, failures: 1 },
+    { tag: "greedy", band: "1000-1200", attempts: 1, failures: 1 },
+  ],
+  weak: [
+    { rank: 1, tag: "implementation", band: "800-1000", attempts: 8, failures: 3, rate: 0.375, bandRate: 0.375, excess: 0, eligible: true, thin: true },
+  ],
+  next: [],
+  nextMeta: null,
+  upsolve: [],
+  trend: [],
+  speed: [],
+  target: null,
+};
