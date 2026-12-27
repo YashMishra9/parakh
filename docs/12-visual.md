@@ -58,3 +58,10 @@ A 4px grid. 32px page gutters, 40px between blocks, 16px between a block title a
 - More than one accent colour per screen.
 - Animation beyond a 120ms opacity fade on first paint and a 120ms hover on rows.
 - Tooltips that hide the only copy of a number. The rate, the attempts and the failures are always visible.
+
+## 12.6 Visual audit notes
+
+- Banner elements use `--raised` and `1px solid var(--line)` (no off-palette amber).
+- Primary button uses `--raised` / `--muted` / `--text`; `--accent` is strictly limited to the 3px rule above the diagnosis and input focus rings.
+- Share card footer carries the shareable `/?handle={handle}` link in `--dim` (`#5C636B`), and diagnosis text uses `--text` (`#E6E8EA`).
+- Loading stage indicator is a static `1px` ring (no spinning animation).

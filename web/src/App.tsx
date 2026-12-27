@@ -7,6 +7,7 @@ import { SpeedSection, TrendSection } from "./components/TrendSpeed.js";
 import { ShareCardModal } from "./components/ShareCardModal.js";
 import { TargetPlanner } from "./components/TargetPlanner.js";
 import { STALE_FIXTURE, THIN_FIXTURE } from "./fixtures.js";
+import { resolveShortcut } from "./keyboard.js";
 import type { FullAnalysis, JobError, JobSnapshot } from "./types.js";
 
 function humanizeAge(seconds: number): string {
@@ -154,6 +155,8 @@ function RetryButton(props: { initialSeconds: number; onRetry: () => void }) {
 
 function Landing(props: {
   initialValue: string;
+  resetSignal: number;
+  focusSignal: number;
   onSubmit: (handle: string) => void;
 }) {
   const [value, setValue] = useState(props.initialValue);
@@ -161,7 +164,14 @@ function Landing(props: {
 
   useEffect(() => {
     inputRef.current?.focus();
-  }, []);
+  }, [props.focusSignal]);
+
+  useEffect(() => {
+    if (props.resetSignal > 0) {
+      setValue("");
+      inputRef.current?.focus();
+    }
+  }, [props.resetSignal]);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -187,6 +197,7 @@ function Landing(props: {
         </p>
         <form className="landing-form" onSubmit={handleSubmit}>
           <input
+            id="handle-input"
             ref={inputRef}
             className="handle-input"
             type="text"
@@ -522,6 +533,8 @@ export function App() {
   const [compareResult, setCompareResult] = useState<FullAnalysis | null>(null);
   const [jobError, setJobError] = useState<JobError | null>(null);
   const [runNonce, setRunNonce] = useState(0);
+  const [resetSignal, setResetSignal] = useState(0);
+  const [focusSignal, setFocusSignal] = useState(0);
 
   useEffect(() => {
     const onPop = () => {
@@ -529,6 +542,51 @@ export function App() {
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName ?? "";
+      const isEditableTarget =
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        Boolean(target?.isContentEditable);
+      const isModalOpen = document.querySelector('[role="dialog"]') !== null;
+
+      const action = resolveShortcut({
+        key: e.key,
+        ctrlKey: e.ctrlKey,
+        metaKey: e.metaKey,
+        altKey: e.altKey,
+        isEditableTarget,
+        isModalOpen,
+      });
+
+      if (action === "focus-input") {
+        e.preventDefault();
+        const existingInput = document.getElementById("handle-input") as HTMLInputElement | null;
+        if (existingInput) {
+          existingInput.focus();
+        } else {
+          window.history.pushState({}, "", "/");
+          setLocationKey("/");
+          setFocusSignal((n) => n + 1);
+        }
+      } else if (action === "clear-and-home") {
+        e.preventDefault();
+        setResult(null);
+        setCompareResult(null);
+        setJobError(null);
+        window.history.pushState({}, "", "/");
+        setLocationKey("/");
+        setResetSignal((n) => n + 1);
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
   const navigate = (to: string) => {
@@ -628,7 +686,14 @@ export function App() {
   };
 
   if (forcedState === "landing") {
-    return <Landing initialValue="" onSubmit={analyzeHandle} />;
+    return (
+      <Landing
+        initialValue=""
+        resetSignal={resetSignal}
+        focusSignal={focusSignal}
+        onSubmit={analyzeHandle}
+      />
+    );
   }
   if (forcedState === "loading") {
     return (
@@ -683,7 +748,14 @@ export function App() {
   }
 
   if (!routeHandle) {
-    return <Landing initialValue="" onSubmit={analyzeHandle} />;
+    return (
+      <Landing
+        initialValue=""
+        resetSignal={resetSignal}
+        focusSignal={focusSignal}
+        onSubmit={analyzeHandle}
+      />
+    );
   }
 
   if (jobError) {

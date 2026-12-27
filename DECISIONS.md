@@ -81,3 +81,7 @@ Upsolve rows store a client-only done toggle in `localStorage` under `parakh:ups
 ## Export controls
 
 Added `Export PNG` (reusing `/api/card/:handle.png`) and `Export CSV` (client-side RFC-4180 weak list export) in the Weak spots header so the mobile header stays unchanged.
+
+## Keyboard shortcuts
+
+`/` focuses the handle input (navigating home if on a result page), `Enter` submits the form, and `Esc` clears the handle and returns to `/` (closing the share-card modal first when open).

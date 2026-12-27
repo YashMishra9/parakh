@@ -95,3 +95,7 @@ Each upsolve row has a local done toggle persisted in `localStorage` under `para
 ## 2.8 Export
 
 The Weak spots header provides two compact exports: `Export PNG` (the existing 1080×1350 satori card) and `Export CSV` (the weak list generated client-side).
+
+## 2.9 Keyboard
+
+`/` focuses the handle field (returning to `/` when on a result page), `Enter` submits, and `Esc` clears the input and returns to the empty landing state (or closes the share-card modal first if open).

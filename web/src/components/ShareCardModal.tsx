@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import type { Diagnosis } from "../types.js";
 
 export function ShareCardModal(props: {
@@ -5,6 +6,17 @@ export function ShareCardModal(props: {
   diagnosisKind: Diagnosis["kind"];
   onClose: () => void;
 }) {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        props.onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [props.onClose]);
+
   const disabled =
     props.diagnosisKind === "empty" || props.diagnosisKind === "thin-history";
   const imageUrl = `/api/card/${encodeURIComponent(props.handle)}.png`;
