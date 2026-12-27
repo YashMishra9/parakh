@@ -83,3 +83,7 @@ One column, same order. The heatmap scrolls horizontally inside its own block, w
 ## 2.5 Shareable URLs
 
 `/?handle={handle}` loads and renders that handle's diagnosis on first paint without touching the input (`/h/{handle}` also remains supported). The share-card footer carries the same `/?handle={handle}` link.
+
+## 2.6 Compare mode
+
+Adding `&vs={secondHandle}` (or `?vs={secondHandle}` on `/h/{handle}`) renders both diagnoses side by side in the same blocks and order with no new page and no new chart. On a phone (390px) the two columns stack vertically so every weaker cell stays legible.

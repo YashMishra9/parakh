@@ -342,30 +342,19 @@ function ErrorView(props: {
   );
 }
 
-function ResultView(props: {
+function DiagnosisBlocks(props: {
   data: FullAnalysis;
-  onHome: () => void;
   onRefresh: () => void;
+  showBanners?: boolean;
 }) {
-  const [cardOpen, setCardOpen] = useState(false);
   const { data } = props;
   const isThinHistory = data.diagnosis.kind === "thin-history";
   const hasNoContests =
     data.user.rating == null && data.upsolve.length === 0 && data.speed.length === 0;
 
   return (
-    <div className="page">
-      <Header
-        handle={data.user.handle}
-        rating={data.user.rating}
-        maxRating={data.user.maxRating}
-        ageSeconds={data.cache.ageSeconds}
-        onHome={props.onHome}
-        onRefresh={props.onRefresh}
-        onShareCard={() => setCardOpen(true)}
-      />
-
-      {data.cache.status === "stale" && (
+    <>
+      {props.showBanners !== false && data.cache.status === "stale" && (
         <div className="banner" role="status">
           <span className="banner-amber-text">
             Showing data from {humanizeAge(data.cache.ageSeconds)} ago. Codeforces is not answering right now.
@@ -376,7 +365,7 @@ function ResultView(props: {
         </div>
       )}
 
-      {!isThinHistory && hasNoContests && (
+      {props.showBanners !== false && !isThinHistory && hasNoContests && (
         <div className="banner" role="status">
           <span className="banner-amber-text">
             No rated contests yet. The map works from practice submissions; the upsolve queue needs contests and stays empty.
@@ -420,11 +409,92 @@ function ResultView(props: {
         currentRating={data.user.rating}
         hidden={isThinHistory}
       />
+    </>
+  );
+}
+
+function ResultView(props: {
+  data: FullAnalysis;
+  onHome: () => void;
+  onRefresh: () => void;
+}) {
+  const [cardOpen, setCardOpen] = useState(false);
+  const { data } = props;
+
+  return (
+    <div className="page">
+      <Header
+        handle={data.user.handle}
+        rating={data.user.rating}
+        maxRating={data.user.maxRating}
+        ageSeconds={data.cache.ageSeconds}
+        onHome={props.onHome}
+        onRefresh={props.onRefresh}
+        onShareCard={() => setCardOpen(true)}
+      />
+      <DiagnosisBlocks data={data} onRefresh={props.onRefresh} />
       {cardOpen && (
         <ShareCardModal
           handle={data.user.handle}
           diagnosisKind={data.diagnosis.kind}
           onClose={() => setCardOpen(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+function CompareView(props: {
+  leftHandle: string;
+  rightHandle: string;
+  left: FullAnalysis;
+  right: FullAnalysis;
+  onHome: () => void;
+  onRefresh: () => void;
+}) {
+  const [cardTarget, setCardTarget] = useState<FullAnalysis | null>(null);
+
+  return (
+    <div className="page">
+      <Header
+        handle={`${props.left.user.handle} vs ${props.right.user.handle}`}
+        rating={null}
+        maxRating={null}
+        ageSeconds={Math.max(props.left.cache.ageSeconds, props.right.cache.ageSeconds)}
+        onHome={props.onHome}
+        onRefresh={props.onRefresh}
+      />
+      <div className="compare-grid">
+        {[props.left, props.right].map((item) => {
+          const ratingText =
+            item.user.rating != null
+              ? `rating ${item.user.rating}${item.user.maxRating != null ? ` \u00b7 max ${item.user.maxRating}` : ""}`
+              : "unrated";
+          return (
+            <div key={item.user.handle} className="compare-col">
+              <div className="compare-col-head">
+                <div className="compare-identity">
+                  <span className="compare-handle mono">{item.user.handle}</span>
+                  <span className="header-rating">{ratingText}</span>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-compact"
+                  onClick={() => setCardTarget(item)}
+                >
+                  card
+                </button>
+              </div>
+              <DiagnosisBlocks data={item} onRefresh={props.onRefresh} />
+            </div>
+          );
+        })}
+      </div>
+      {cardTarget && (
+        <ShareCardModal
+          handle={cardTarget.user.handle}
+          diagnosisKind={cardTarget.diagnosis.kind}
+          onClose={() => setCardTarget(null)}
         />
       )}
     </div>
@@ -441,6 +511,7 @@ export function App() {
     fetched: 0,
   });
   const [result, setResult] = useState<FullAnalysis | null>(null);
+  const [compareResult, setCompareResult] = useState<FullAnalysis | null>(null);
   const [jobError, setJobError] = useState<JobError | null>(null);
   const [runNonce, setRunNonce] = useState(0);
 
@@ -461,6 +532,7 @@ export function App() {
   const forcedState = url.searchParams.get("state");
   const queryHandle = url.searchParams.get("handle")?.trim() || null;
   const routeHandle = queryHandle ?? getHandleFromPath(url.pathname);
+  const compareHandle = url.searchParams.get("vs")?.trim() || null;
 
   useEffect(() => {
     if (forcedState || !routeHandle) {
@@ -468,15 +540,20 @@ export function App() {
     }
 
     let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timers: Array<ReturnType<typeof setTimeout>> = [];
 
     setResult(null);
+    setCompareResult(null);
     setJobError(null);
     setLoading({ state: "queued", stage: "submissions", fetched: 0 });
 
-    const run = async () => {
+    const runOne = async (
+      handle: string,
+      onDone: (data: FullAnalysis) => void,
+      trackProgress: boolean,
+    ) => {
       try {
-        const { jobId } = await startAnalysis(routeHandle);
+        const { jobId } = await startAnalysis(handle);
         const poll = async () => {
           if (cancelled) {
             return;
@@ -486,16 +563,18 @@ export function App() {
             if (cancelled) {
               return;
             }
-            setLoading(snap);
+            if (trackProgress) {
+              setLoading(snap);
+            }
             if (snap.state === "done" && snap.result) {
-              setResult(snap.result);
+              onDone(snap.result);
               return;
             }
             if (snap.state === "error" && snap.error) {
               setJobError(snap.error);
               return;
             }
-            timer = setTimeout(poll, 350);
+            timers.push(setTimeout(poll, 350));
           } catch {
             if (!cancelled) {
               setJobError({ code: "FETCH_FAILED", status: 503 });
@@ -510,15 +589,18 @@ export function App() {
       }
     };
 
-    void run();
+    void runOne(routeHandle, (data) => setResult(data), true);
+    if (compareHandle) {
+      void runOne(compareHandle, (data) => setCompareResult(data), false);
+    }
 
     return () => {
       cancelled = true;
-      if (timer) {
+      for (const timer of timers) {
         clearTimeout(timer);
       }
     };
-  }, [routeHandle, forcedState, runNonce]);
+  }, [routeHandle, compareHandle, forcedState, runNonce]);
 
   const goHome = () => navigate("/");
   const analyzeHandle = (handle: string) => {
@@ -631,12 +713,25 @@ export function App() {
     );
   }
 
-  if (!result) {
+  if (!result || (compareHandle && !compareResult)) {
     return (
       <LoadingView
-        handle={routeHandle}
+        handle={compareHandle ? `${routeHandle} vs ${compareHandle}` : routeHandle}
         stage={loading.stage}
         fetched={loading.fetched}
+        onHome={goHome}
+        onRefresh={refresh}
+      />
+    );
+  }
+
+  if (compareHandle && compareResult) {
+    return (
+      <CompareView
+        leftHandle={routeHandle}
+        rightHandle={compareHandle}
+        left={result}
+        right={compareResult}
         onHome={goHome}
         onRefresh={refresh}
       />

@@ -69,3 +69,7 @@ Added `grid` (`{ tag, band, attempts, failures }` for all non-empty cells, `193`
 ## Shareable query URL
 
 `/?handle=<handle>` loads the diagnosis on first paint (alongside `/h/<handle>`), and the share card footer displays the same shareable link.
+
+## Compare mode
+
+`?vs=<secondHandle>` reuses the exact same `DiagnosisBlocks` component in a two-column grid on desktop (stacking to one column at `<= 640px`) and triggers one `POST /api/analyze` job per handle.

@@ -1146,3 +1146,84 @@ input {
     flex-direction: column;
   }
 }
+
+/* Compare mode (?vs=) */
+.compare-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px;
+  align-items: start;
+}
+
+.compare-col {
+  min-width: 0;
+}
+
+.compare-col-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 16px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.compare-identity {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.compare-handle {
+  font-size: var(--text-18);
+  font-weight: 500;
+  color: var(--text);
+}
+
+.compare-col .diagnosis-sentence {
+  font-size: var(--text-28);
+}
+
+.compare-col .weak-row {
+  grid-template-columns: 20px minmax(0, 1fr) 84px auto 48px;
+  gap: 8px;
+}
+
+.compare-col .weak-count,
+.compare-col .weak-bar-track,
+.compare-col .problem-tags,
+.compare-col .upsolve-contest,
+.compare-col .speed-field,
+.compare-col .speed-mult {
+  display: none;
+}
+
+.compare-col .problem-row {
+  grid-template-columns: 48px minmax(0, 1fr) 20px;
+  gap: 8px;
+}
+
+.compare-col .upsolve-row {
+  grid-template-columns: minmax(0, 1fr) 44px 44px 64px;
+  gap: 8px;
+}
+
+.compare-col .trend-row {
+  grid-template-columns: minmax(90px, 1fr) 64px 16px 64px 68px;
+  gap: 8px;
+}
+
+.compare-col .speed-row {
+  grid-template-columns: 82px minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+@media (max-width: 640px) {
+  .compare-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 40px;
+  }
+}
