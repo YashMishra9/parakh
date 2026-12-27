@@ -87,3 +87,7 @@ One column, same order. The heatmap scrolls horizontally inside its own block, w
 ## 2.6 Compare mode
 
 Adding `&vs={secondHandle}` (or `?vs={secondHandle}` on `/h/{handle}`) renders both diagnoses side by side in the same blocks and order with no new page and no new chart. On a phone (390px) the two columns stack vertically so every weaker cell stays legible.
+
+## 2.7 Upsolve progress
+
+Each upsolve row has a local done toggle persisted in `localStorage` under `parakh:upsolve:{handle}` (lowercased). No accounts, no server writes.

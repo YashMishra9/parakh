@@ -816,7 +816,7 @@ input {
 
 .upsolve-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 56px 56px minmax(0, 260px) 84px;
+  grid-template-columns: 20px minmax(0, 1fr) 56px 56px minmax(0, 260px) 84px;
   align-items: center;
   gap: 16px;
   padding: 8px 0;
@@ -827,6 +827,38 @@ input {
 
 .upsolve-row:hover {
   background: var(--raised);
+}
+
+.upsolve-toggle {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: var(--text-11);
+  line-height: 1;
+  color: var(--good);
+  cursor: pointer;
+}
+
+.upsolve-toggle.is-checked {
+  border-color: var(--good);
+}
+
+.upsolve-row.is-done .upsolve-name {
+  color: var(--dim);
+  text-decoration: line-through;
+}
+
+.upsolve-row.is-done .upsolve-rating,
+.upsolve-row.is-done .upsolve-verdict,
+.upsolve-row.is-done .upsolve-contest,
+.upsolve-row.is-done .upsolve-age {
+  color: var(--dim);
 }
 
 .upsolve-name {
@@ -972,7 +1004,7 @@ input {
   }
 
   .upsolve-row {
-    grid-template-columns: minmax(0, 1fr) 44px 44px 64px;
+    grid-template-columns: 20px minmax(0, 1fr) 44px 44px 64px;
     gap: 8px;
   }
 
@@ -1207,7 +1239,7 @@ input {
 }
 
 .compare-col .upsolve-row {
-  grid-template-columns: minmax(0, 1fr) 44px 44px 64px;
+  grid-template-columns: 20px minmax(0, 1fr) 44px 44px 64px;
   gap: 8px;
 }
 

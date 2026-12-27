@@ -73,3 +73,7 @@ Added `grid` (`{ tag, band, attempts, failures }` for all non-empty cells, `193`
 ## Compare mode
 
 `?vs=<secondHandle>` reuses the exact same `DiagnosisBlocks` component in a two-column grid on desktop (stacking to one column at `<= 640px`) and triggers one `POST /api/analyze` job per handle.
+
+## Upsolve done toggle
+
+Upsolve rows store a client-only done toggle in `localStorage` under `parakh:upsolve:<handle>` so progress survives reloads without adding accounts or server writes.

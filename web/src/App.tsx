@@ -396,7 +396,11 @@ function DiagnosisBlocks(props: {
         meta={data.nextMeta}
         hidden={isThinHistory || data.diagnosis.kind === "empty"}
       />
-      <UpsolveQueue items={data.upsolve} noContests={hasNoContests} />
+      <UpsolveQueue
+        handle={data.user.handle}
+        items={data.upsolve}
+        noContests={hasNoContests}
+      />
       <TrendSection rows={data.trend} thin={isThinHistory} />
       <SpeedSection
         rows={data.speed}

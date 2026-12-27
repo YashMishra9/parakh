@@ -1,5 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { NextMeta, NextProblem, UpsolveItem, WeakCell } from "../types.js";
+import {
+  loadUpsolveDone,
+  saveUpsolveDone,
+  toggleUpsolveDone,
+} from "../upsolveProgress.js";
 
 const UPSOLVE_INITIAL = 25;
 
@@ -166,10 +171,24 @@ export function NextTwenty(props: {
 }
 
 export function UpsolveQueue(props: {
+  handle: string;
   items: UpsolveItem[];
   noContests: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const [done, setDone] = useState<Set<string>>(() => loadUpsolveDone(props.handle));
+
+  useEffect(() => {
+    setDone(loadUpsolveDone(props.handle));
+  }, [props.handle]);
+
+  const handleToggle = (key: string) => {
+    setDone((prev) => {
+      const next = toggleUpsolveDone(prev, key);
+      saveUpsolveDone(props.handle, next);
+      return next;
+    });
+  };
 
   if (props.noContests) {
     return (
@@ -218,8 +237,19 @@ export function UpsolveQueue(props: {
       <div className="upsolve-list">
         {visibleItems.map((item) => {
           const abbr = VERDICT_ABBR[item.verdict] ?? item.verdict;
+          const key = `${item.contestId}/${item.index}`;
+          const isDone = done.has(key);
           return (
-            <div key={`${item.contestId}/${item.index}`} className="upsolve-row">
+            <div key={key} className={`upsolve-row${isDone ? " is-done" : ""}`}>
+              <button
+                type="button"
+                className={`upsolve-toggle mono${isDone ? " is-checked" : ""}`}
+                aria-pressed={isDone}
+                aria-label={isDone ? `Mark ${item.name} not done` : `Mark ${item.name} done`}
+                onClick={() => handleToggle(key)}
+              >
+                {isDone ? "x" : ""}
+              </button>
               <a
                 href={item.url}
                 target="_blank"
