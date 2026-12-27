@@ -14,12 +14,14 @@ export function TargetPlanner(props: {
   handle: string;
   currentRating: number | null;
   hidden: boolean;
+  forcedMessage?: string;
+  forcedInput?: string;
 }) {
   const current = props.currentRating ?? 1200;
   const placeholder = String(Math.min(4000, current + 200));
 
-  const [input, setInput] = useState("");
-  const [message, setMessage] = useState<string | null>(null);
+  const [input, setInput] = useState(props.forcedInput ?? "");
+  const [message, setMessage] = useState<string | null>(props.forcedMessage ?? null);
   const [plan, setPlan] = useState<TargetPlan | null>(null);
   const [loading, setLoading] = useState(false);
 

@@ -6,7 +6,12 @@ import { NextTwenty, UpsolveQueue, WeakSpots } from "./components/Lists.js";
 import { SpeedSection, TrendSection } from "./components/TrendSpeed.js";
 import { ShareCardModal } from "./components/ShareCardModal.js";
 import { TargetPlanner } from "./components/TargetPlanner.js";
-import { STALE_FIXTURE, THIN_FIXTURE } from "./fixtures.js";
+import {
+  NO_CONTESTS_FIXTURE,
+  POPULATED_FIXTURE,
+  STALE_FIXTURE,
+  THIN_FIXTURE,
+} from "./fixtures.js";
 import { resolveShortcut } from "./keyboard.js";
 import type { FullAnalysis, JobError, JobSnapshot } from "./types.js";
 
@@ -222,7 +227,18 @@ function Landing(props: {
           <button type="button" className="btn-link mono" onClick={() => tryExample("Fefer_Ivan")}>
             Fefer_Ivan
           </button>
-          , or your own.
+          , or{" "}
+          <button
+            type="button"
+            className="btn-link"
+            onClick={() => {
+              setValue("");
+              inputRef.current?.focus();
+            }}
+          >
+            your own
+          </button>
+          .
         </p>
       </main>
       <footer className="landing-footer">
@@ -436,8 +452,9 @@ function ResultView(props: {
   data: FullAnalysis;
   onHome: () => void;
   onRefresh: () => void;
+  initialCardOpen?: boolean;
 }) {
-  const [cardOpen, setCardOpen] = useState(false);
+  const [cardOpen, setCardOpen] = useState(Boolean(props.initialCardOpen));
   const { data } = props;
 
   return (
@@ -459,6 +476,46 @@ function ResultView(props: {
           onClose={() => setCardOpen(false)}
         />
       )}
+    </div>
+  );
+}
+
+function TargetStatesView(props: { onHome: () => void; onRefresh: () => void }) {
+  return (
+    <div className="page">
+      <Header
+        handle={POPULATED_FIXTURE.user.handle}
+        rating={POPULATED_FIXTURE.user.rating}
+        maxRating={POPULATED_FIXTURE.user.maxRating}
+        ageSeconds={POPULATED_FIXTURE.cache.ageSeconds}
+        onHome={props.onHome}
+        onRefresh={props.onRefresh}
+      />
+      <section className="block block-first diagnosis-block">
+        <h2 className="block-title">The diagnosis</h2>
+        <p className="diagnosis-sentence">{POPULATED_FIXTURE.diagnosis.sentence}</p>
+      </section>
+      <TargetPlanner
+        handle="Fefer_Ivan"
+        currentRating={2174}
+        hidden={false}
+        forcedInput="2174"
+        forcedMessage="That is behind you. You are 2174."
+      />
+      <TargetPlanner
+        handle="Fefer_Ivan"
+        currentRating={2174}
+        hidden={false}
+        forcedInput="4500"
+        forcedMessage="Above 4000 nobody has been. Pick something below."
+      />
+      <TargetPlanner
+        handle="Fefer_Ivan"
+        currentRating={2174}
+        hidden={false}
+        forcedInput="2400"
+        forcedMessage="No tag has five failures below 2400. The plan is to keep doing what you are doing."
+      />
     </div>
   );
 }
@@ -706,13 +763,19 @@ export function App() {
       />
     );
   }
-  if (forcedState === "notfound") {
+  if (forcedState === "populated") {
+    return <ResultView data={POPULATED_FIXTURE} onHome={goHome} onRefresh={refresh} />;
+  }
+  if (forcedState === "notfound" || forcedState === "not-found") {
     return <NotFoundView handle={routeHandle ?? "zzzznotarealhandle"} onReset={goHome} />;
   }
-  if (forcedState === "thin") {
+  if (forcedState === "thin" || forcedState === "thin-history") {
     return <ResultView data={THIN_FIXTURE} onHome={goHome} onRefresh={refresh} />;
   }
-  if (forcedState === "nofetch") {
+  if (forcedState === "nocontests" || forcedState === "no-contests") {
+    return <ResultView data={NO_CONTESTS_FIXTURE} onHome={goHome} onRefresh={refresh} />;
+  }
+  if (forcedState === "nofetch" || forcedState === "codeforces-down") {
     return (
       <ErrorView
         handle={routeHandle ?? "Fefer_Ivan"}
@@ -735,7 +798,83 @@ export function App() {
   if (forcedState === "stale") {
     return <ResultView data={STALE_FIXTURE} onHome={goHome} onRefresh={refresh} />;
   }
-  if (forcedState === "error") {
+  if (forcedState === "target") {
+    return <TargetStatesView onHome={goHome} onRefresh={refresh} />;
+  }
+  if (forcedState === "target-behind") {
+    return (
+      <div className="page">
+        <Header
+          handle="Fefer_Ivan"
+          rating={2174}
+          maxRating={2476}
+          ageSeconds={120}
+          onHome={goHome}
+          onRefresh={refresh}
+        />
+        <TargetPlanner
+          handle="Fefer_Ivan"
+          currentRating={2174}
+          hidden={false}
+          forcedInput="2174"
+          forcedMessage="That is behind you. You are 2174."
+        />
+      </div>
+    );
+  }
+  if (forcedState === "target-above") {
+    return (
+      <div className="page">
+        <Header
+          handle="Fefer_Ivan"
+          rating={2174}
+          maxRating={2476}
+          ageSeconds={120}
+          onHome={goHome}
+          onRefresh={refresh}
+        />
+        <TargetPlanner
+          handle="Fefer_Ivan"
+          currentRating={2174}
+          hidden={false}
+          forcedInput="4500"
+          forcedMessage="Above 4000 nobody has been. Pick something below."
+        />
+      </div>
+    );
+  }
+  if (forcedState === "target-empty") {
+    return (
+      <div className="page">
+        <Header
+          handle="Fefer_Ivan"
+          rating={2174}
+          maxRating={2476}
+          ageSeconds={120}
+          onHome={goHome}
+          onRefresh={refresh}
+        />
+        <TargetPlanner
+          handle="Fefer_Ivan"
+          currentRating={2174}
+          hidden={false}
+          forcedInput="2400"
+          forcedMessage="No tag has five failures below 2400. The plan is to keep doing what you are doing."
+        />
+      </div>
+    );
+  }
+  if (forcedState === "card" || forcedState === "share-card") {
+    return (
+      <ResultView
+        data={POPULATED_FIXTURE}
+        onHome={goHome}
+        onRefresh={refresh}
+        initialCardOpen
+      />
+    );
+  }
+  if (forcedState === "error" || forcedState === "internal-error") {
     return (
       <ErrorView
         handle={routeHandle ?? "Fefer_Ivan"}
