@@ -77,3 +77,7 @@ Added `grid` (`{ tag, band, attempts, failures }` for all non-empty cells, `193`
 ## Upsolve done toggle
 
 Upsolve rows store a client-only done toggle in `localStorage` under `parakh:upsolve:<handle>` so progress survives reloads without adding accounts or server writes.
+
+## Export controls
+
+Added `Export PNG` (reusing `/api/card/:handle.png`) and `Export CSV` (client-side RFC-4180 weak list export) in the Weak spots header so the mobile header stays unchanged.

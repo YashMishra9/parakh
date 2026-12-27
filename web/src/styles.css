@@ -752,6 +752,17 @@ input {
   color: var(--muted);
 }
 
+.export-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.export-link {
+  display: inline-flex;
+  align-items: center;
+}
+
 /* Next twenty */
 .next-sub {
   margin-top: 4px;

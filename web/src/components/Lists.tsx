@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { downloadWeakSpotsCsv } from "../export.js";
 import type { NextMeta, NextProblem, UpsolveItem, WeakCell } from "../types.js";
 import {
   loadUpsolveDone,
@@ -34,7 +35,11 @@ function formatExcessPp(excess: number): string {
   return pp >= 0 ? `+${pp}pp` : `${pp}pp`;
 }
 
-export function WeakSpots(props: { weak: WeakCell[] }) {
+export function WeakSpots(props: {
+  handle: string;
+  weak: WeakCell[];
+  canExportPng?: boolean;
+}) {
   if (props.weak.length === 0) {
     return null;
   }
@@ -42,10 +47,30 @@ export function WeakSpots(props: { weak: WeakCell[] }) {
   return (
     <section className="block" id="weak-spots">
       <div className="block-header">
-        <h2 className="block-title">Weak spots</h2>
-        <p className="block-note">
-          ranked by failure rate. Bands at or below your rating decide the diagnosis; the rest is context.
-        </p>
+        <div>
+          <h2 className="block-title">Weak spots</h2>
+          <p className="block-note next-sub">
+            ranked by failure rate. Bands at or below your rating decide the diagnosis; the rest is context.
+          </p>
+        </div>
+        <div className="export-actions">
+          {props.canExportPng !== false && (
+            <a
+              href={`/api/card/${encodeURIComponent(props.handle)}.png`}
+              download={`${props.handle}-parakh.png`}
+              className="btn btn-compact export-link"
+            >
+              Export PNG
+            </a>
+          )}
+          <button
+            type="button"
+            className="btn btn-compact"
+            onClick={() => downloadWeakSpotsCsv(props.handle, props.weak)}
+          >
+            Export CSV
+          </button>
+        </div>
       </div>
 
       <div className="weak-list">

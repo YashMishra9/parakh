@@ -91,3 +91,7 @@ Adding `&vs={secondHandle}` (or `?vs={secondHandle}` on `/h/{handle}`) renders b
 ## 2.7 Upsolve progress
 
 Each upsolve row has a local done toggle persisted in `localStorage` under `parakh:upsolve:{handle}` (lowercased). No accounts, no server writes.
+
+## 2.8 Export
+
+The Weak spots header provides two compact exports: `Export PNG` (the existing 1080×1350 satori card) and `Export CSV` (the weak list generated client-side).

@@ -390,7 +390,11 @@ function DiagnosisBlocks(props: {
       </section>
 
       <Heatmap bands={data.bands} cells={data.cells} grid={data.grid} />
-      <WeakSpots weak={data.weak} />
+      <WeakSpots
+        handle={data.user.handle}
+        weak={data.weak}
+        canExportPng={!isThinHistory && data.diagnosis.kind !== "empty"}
+      />
       <NextTwenty
         items={data.next}
         meta={data.nextMeta}
