@@ -65,3 +65,7 @@ Added `grid` (`{ tag, band, attempts, failures }` for all non-empty cells, `193`
 ## Baseline standings parameters
 
 `scripts/baseline.ts` calls `contest.standings?contestId=<id>` with no `from` or `count`, because Codeforces now rejects extra parameters on non-gym standings requests. It also filters to contests that already have rated problems in the cached problemset so the 30 sampled contests are not wasted on freshly finished unrated rounds.
+
+## Shareable query URL
+
+`/?handle=<handle>` loads the diagnosis on first paint (alongside `/h/<handle>`), and the share card footer displays the same shareable link.

@@ -459,7 +459,8 @@ export function App() {
 
   const url = new URL(locationKey, window.location.origin);
   const forcedState = url.searchParams.get("state");
-  const routeHandle = getHandleFromPath(url.pathname);
+  const queryHandle = url.searchParams.get("handle")?.trim() || null;
+  const routeHandle = queryHandle ?? getHandleFromPath(url.pathname);
 
   useEffect(() => {
     if (forcedState || !routeHandle) {
@@ -521,13 +522,13 @@ export function App() {
 
   const goHome = () => navigate("/");
   const analyzeHandle = (handle: string) => {
-    navigate(`/h/${encodeURIComponent(handle)}`);
+    navigate(`/?handle=${encodeURIComponent(handle)}`);
     setRunNonce((n) => n + 1);
   };
   const refresh = () => {
     if (forcedState) {
       if (routeHandle) {
-        navigate(`/h/${encodeURIComponent(routeHandle)}`);
+        navigate(`/?handle=${encodeURIComponent(routeHandle)}`);
       } else {
         navigate("/");
       }

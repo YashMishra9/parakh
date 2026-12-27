@@ -127,7 +127,12 @@ app.get("/api/card/:handle.png", async (req, res) => {
       return;
     }
 
-    const png = await renderCardPng(outcome.result, format);
+    const host = req.get("host");
+    const encodedHandle = encodeURIComponent(outcome.result.user.handle);
+    const shareLink = host
+      ? `${host}/?handle=${encodedHandle}`
+      : `${APP_NAME.toLowerCase()} \u00b7 ?handle=${encodedHandle}`;
+    const png = await renderCardPng(outcome.result, format, shareLink);
     res.setHeader("Content-Type", "image/png");
     res.setHeader("Cache-Control", "public, max-age=1800");
     res.send(png);
@@ -155,8 +160,7 @@ if (isProduction) {
   if (fs.existsSync(webDist) && fs.existsSync(indexPath)) {
     const baseHtml = fs.readFileSync(indexPath, "utf8");
     app.use(express.static(webDist, { index: false }));
-    app.get("/h/:handle", (req, res) => {
-      const handle = req.params.handle.trim();
+    const injectOg = (handle: string): string => {
       const safeHandle = escapeAttr(handle);
       const ogImage = `/api/card/${encodeURIComponent(handle)}.png?format=og`;
       const meta = [
@@ -167,8 +171,22 @@ if (isProduction) {
         `<meta name="twitter:card" content="summary_large_image" />`,
         `<meta name="twitter:image" content="${escapeAttr(ogImage)}" />`,
       ].join("\n    ");
+      return baseHtml.replace("</head>", `    ${meta}\n  </head>`);
+    };
+
+    app.get("/", (req, res) => {
+      const handle = typeof req.query.handle === "string" ? req.query.handle.trim() : "";
+      if (handle) {
+        res.setHeader("Content-Type", "text/html; charset=utf-8");
+        res.send(injectOg(handle));
+        return;
+      }
+      res.sendFile(indexPath);
+    });
+    app.get("/h/:handle", (req, res) => {
+      const handle = req.params.handle.trim();
       res.setHeader("Content-Type", "text/html; charset=utf-8");
-      res.send(baseHtml.replace("</head>", `    ${meta}\n  </head>`));
+      res.send(injectOg(handle));
     });
     app.get("*", (_req, res) => {
       res.sendFile(indexPath);

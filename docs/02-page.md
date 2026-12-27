@@ -79,3 +79,7 @@ Content column 1120px maximum, 32px gutters, centred, with 64px of air above the
 ## 2.4 On a phone
 
 One column, same order. The heatmap scrolls horizontally inside its own block, with the tag labels pinned to the left edge. The diagnosis drops from 40px to 28px and is allowed four lines. The header collapses to handle plus rating, with the refresh and card buttons as 40px icon buttons on the right. Everything else stacks without changes. This matters more than it sounds: the first person to open the link will be on a phone, in a queue somewhere.
+
+## 2.5 Shareable URLs
+
+`/?handle={handle}` loads and renders that handle's diagnosis on first paint without touching the input (`/h/{handle}` also remains supported). The share-card footer carries the same `/?handle={handle}` link.

@@ -101,7 +101,7 @@ function el(
   };
 }
 
-function buildPortraitNode(data: FullAnalysis) {
+function buildPortraitNode(data: FullAnalysis, shareLink: string) {
   const ratingText =
     data.user.rating != null
       ? `rating ${data.user.rating}${data.user.maxRating != null ? ` \u00b7 max ${data.user.maxRating}` : ""}`
@@ -362,7 +362,7 @@ function buildPortraitNode(data: FullAnalysis) {
                   fontSize: 18,
                   color: "#5C636B",
                 },
-                APP_NAME.toLowerCase(),
+                shareLink,
               ),
               el(
                 "div",
@@ -383,7 +383,7 @@ function buildPortraitNode(data: FullAnalysis) {
   );
 }
 
-function buildOgNode(data: FullAnalysis) {
+function buildOgNode(data: FullAnalysis, shareLink: string) {
   const ratingText =
     data.user.rating != null
       ? `rating ${data.user.rating}${data.user.maxRating != null ? ` \u00b7 max ${data.user.maxRating}` : ""}`
@@ -485,7 +485,7 @@ function buildOgNode(data: FullAnalysis) {
                   fontSize: 18,
                   color: "#5C636B",
                 },
-                APP_NAME.toLowerCase(),
+                shareLink,
               ),
               el(
                 "div",
@@ -509,8 +509,12 @@ function buildOgNode(data: FullAnalysis) {
 export async function renderCardPng(
   data: FullAnalysis,
   format: "card" | "og",
+  shareLink?: string,
 ): Promise<Buffer> {
-  const cacheKey = `${data.user.handle.toLowerCase()}:${format}:${data.generatedAt}`;
+  const footerLink =
+    shareLink ??
+    `${APP_NAME.toLowerCase()} \u00b7 ?handle=${encodeURIComponent(data.user.handle)}`;
+  const cacheKey = `${data.user.handle.toLowerCase()}:${format}:${data.generatedAt}:${footerLink}`;
   const cached = cardCache.get(cacheKey);
   if (cached && Date.now() - cached.generatedAtMs < CARD_CACHE_TTL_MS) {
     return cached.png;
@@ -518,7 +522,10 @@ export async function renderCardPng(
 
   const width = format === "og" ? 1200 : 1080;
   const height = format === "og" ? 630 : 1350;
-  const node = format === "og" ? buildOgNode(data) : buildPortraitNode(data);
+  const node =
+    format === "og"
+      ? buildOgNode(data, footerLink)
+      : buildPortraitNode(data, footerLink);
 
   const svg = await satori(node as Parameters<typeof satori>[0], {
     width,
