@@ -57,17 +57,19 @@ function CardIcon() {
 
 function Header(props: {
   handle: string;
-  rating: number | null;
-  maxRating: number | null;
+  rating?: number | null;
+  maxRating?: number | null;
   ageSeconds: number | null;
   onHome: () => void;
   onRefresh: () => void;
   onShareCard?: () => void;
 }) {
   const ratingText =
-    props.rating != null
-      ? `rating ${props.rating}${props.maxRating != null ? ` \u00b7 max ${props.maxRating}` : ""}`
-      : "unrated";
+    props.rating === undefined
+      ? null
+      : props.rating != null
+        ? `rating ${props.rating}${props.maxRating != null ? ` \u00b7 max ${props.maxRating}` : ""}`
+        : "unrated";
 
   return (
     <header className="site-header">
@@ -83,7 +85,7 @@ function Header(props: {
           {APP_NAME}
         </a>
         <span className="header-handle">{props.handle}</span>
-        <span className="header-rating">{ratingText}</span>
+        {ratingText && <span className="header-rating">{ratingText}</span>}
       </div>
       <div className="header-right">
         {props.ageSeconds != null && (
@@ -271,8 +273,6 @@ function LoadingView(props: {
     <div className="page">
       <Header
         handle={props.handle}
-        rating={null}
-        maxRating={null}
         ageSeconds={null}
         onHome={props.onHome}
         onRefresh={props.onRefresh}
@@ -292,9 +292,14 @@ function LoadingView(props: {
         </p>
       </div>
       <div className="skeleton-bar" aria-hidden="true" />
-      <div className="skeleton-grid" aria-hidden="true">
-        {Array.from({ length: 48 }, (_, i) => (
-          <div key={i} className="skeleton-cell" />
+      <div className="skeleton-heatmap" aria-hidden="true">
+        {Array.from({ length: 6 }, (_, row) => (
+          <div key={row} className="skeleton-row">
+            <div className="skeleton-tag" />
+            {Array.from({ length: 8 }, (_, col) => (
+              <div key={col} className="skeleton-cell" />
+            ))}
+          </div>
         ))}
       </div>
     </div>
@@ -331,8 +336,6 @@ function ErrorView(props: {
     <div className="page">
       <Header
         handle={props.handle}
-        rating={null}
-        maxRating={null}
         ageSeconds={null}
         onHome={props.onHome}
         onRefresh={props.onRetry}
@@ -481,6 +484,14 @@ function ResultView(props: {
 }
 
 function TargetStatesView(props: { onHome: () => void; onRefresh: () => void }) {
+  const examples = [
+    { input: "2174", msg: "That is behind you. You are 2174." },
+    { input: "4500", msg: "Above 4000 nobody has been. Pick something below." },
+    {
+      input: "2400",
+      msg: "No tag has five failures below 2400. The plan is to keep doing what you are doing.",
+    },
+  ];
   return (
     <div className="page">
       <Header
@@ -495,27 +506,33 @@ function TargetStatesView(props: { onHome: () => void; onRefresh: () => void }) 
         <h2 className="block-title">The diagnosis</h2>
         <p className="diagnosis-sentence">{POPULATED_FIXTURE.diagnosis.sentence}</p>
       </section>
-      <TargetPlanner
-        handle="Fefer_Ivan"
-        currentRating={2174}
-        hidden={false}
-        forcedInput="2174"
-        forcedMessage="That is behind you. You are 2174."
-      />
-      <TargetPlanner
-        handle="Fefer_Ivan"
-        currentRating={2174}
-        hidden={false}
-        forcedInput="4500"
-        forcedMessage="Above 4000 nobody has been. Pick something below."
-      />
-      <TargetPlanner
-        handle="Fefer_Ivan"
-        currentRating={2174}
-        hidden={false}
-        forcedInput="2400"
-        forcedMessage="No tag has five failures below 2400. The plan is to keep doing what you are doing."
-      />
+      <section className="block" id="target">
+        <div className="block-header">
+          <div>
+            <h2 className="block-title">Target</h2>
+            <p className="block-note next-sub">type a rating you want</p>
+          </div>
+        </div>
+        <div className="target-examples">
+          {examples.map((ex) => (
+            <div key={ex.input} className="target-example-item">
+              <div className="target-form">
+                <input
+                  className="target-input mono"
+                  type="text"
+                  readOnly
+                  value={ex.input}
+                  aria-label={`Target rating ${ex.input}`}
+                />
+                <button type="button" className="btn btn-compact">
+                  Show me
+                </button>
+              </div>
+              <p className="target-message">{ex.msg}</p>
+            </div>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }
@@ -534,8 +551,6 @@ function CompareView(props: {
     <div className="page">
       <Header
         handle={`${props.left.user.handle} vs ${props.right.user.handle}`}
-        rating={null}
-        maxRating={null}
         ageSeconds={Math.max(props.left.cache.ageSeconds, props.right.cache.ageSeconds)}
         onHome={props.onHome}
         onRefresh={props.onRefresh}
@@ -586,15 +601,18 @@ export function App() {
     stage: "submissions",
     fetched: 0,
   });
+  const [showLoadingUi, setShowLoadingUi] = useState(false);
   const [result, setResult] = useState<FullAnalysis | null>(null);
   const [compareResult, setCompareResult] = useState<FullAnalysis | null>(null);
   const [jobError, setJobError] = useState<JobError | null>(null);
   const [runNonce, setRunNonce] = useState(0);
   const [resetSignal, setResetSignal] = useState(0);
   const [focusSignal, setFocusSignal] = useState(0);
+  const [searchOpen, setSearchOpen] = useState(false);
 
   useEffect(() => {
     const onPop = () => {
+      setSearchOpen(false);
       setLocationKey(`${window.location.pathname}${window.location.search}`);
     };
     window.addEventListener("popstate", onPop);
@@ -627,12 +645,14 @@ export function App() {
         if (existingInput) {
           existingInput.focus();
         } else {
-          window.history.pushState({}, "", "/");
-          setLocationKey("/");
+          // Open landing input in-place without pushing "/" onto browser history,
+          // so Back from the next handle returns straight to the previous handle.
+          setSearchOpen(true);
           setFocusSignal((n) => n + 1);
         }
       } else if (action === "clear-and-home") {
         e.preventDefault();
+        setSearchOpen(false);
         setResult(null);
         setCompareResult(null);
         setJobError(null);
@@ -668,7 +688,15 @@ export function App() {
     setResult(null);
     setCompareResult(null);
     setJobError(null);
+    setShowLoadingUi(false);
     setLoading({ state: "queued", stage: "submissions", fetched: 0 });
+    timers.push(
+      setTimeout(() => {
+        if (!cancelled) {
+          setShowLoadingUi(true);
+        }
+      }, 120),
+    );
 
     const runOne = async (
       handle: string,
@@ -676,7 +704,15 @@ export function App() {
       trackProgress: boolean,
     ) => {
       try {
-        const { jobId } = await startAnalysis(handle);
+        const started = await startAnalysis(handle);
+        if (cancelled) {
+          return;
+        }
+        if (started.result) {
+          onDone(started.result);
+          return;
+        }
+        const { jobId } = started;
         const poll = async () => {
           if (cancelled) {
             return;
@@ -725,8 +761,12 @@ export function App() {
     };
   }, [routeHandle, compareHandle, forcedState, runNonce]);
 
-  const goHome = () => navigate("/");
+  const goHome = () => {
+    setSearchOpen(false);
+    navigate("/");
+  };
   const analyzeHandle = (handle: string) => {
+    setSearchOpen(false);
     navigate(`/?handle=${encodeURIComponent(handle)}`);
     setRunNonce((n) => n + 1);
   };
@@ -741,6 +781,17 @@ export function App() {
     }
     setRunNonce((n) => n + 1);
   };
+
+  if (searchOpen) {
+    return (
+      <Landing
+        initialValue=""
+        resetSignal={resetSignal}
+        focusSignal={focusSignal}
+        onSubmit={analyzeHandle}
+      />
+    );
+  }
 
   if (forcedState === "landing") {
     return (
@@ -933,6 +984,9 @@ export function App() {
   }
 
   if (!result || (compareHandle && !compareResult)) {
+    if (!showLoadingUi) {
+      return <div className="page" />;
+    }
     return (
       <LoadingView
         handle={compareHandle ? `${routeHandle} vs ${compareHandle}` : routeHandle}

@@ -7,7 +7,13 @@ import { buildTargetPlan } from "./analysis.js";
 import { getRating, getSubmissions, getUser, initCache } from "./cache.js";
 import { renderCardPng } from "./card.js";
 import { buildDigest } from "./digest.js";
-import { getJob, mapAnalysisError, startOrGetJob, waitForJob } from "./jobs.js";
+import {
+  getFreshCachedAnalysis,
+  getJob,
+  mapAnalysisError,
+  startOrGetJob,
+  waitForJob,
+} from "./jobs.js";
 
 const SYNC_ANALYZE_TIMEOUT_MS = 60_000;
 
@@ -27,6 +33,12 @@ app.post("/api/analyze", (req, res) => {
 
   if (!handle) {
     res.status(400).json({ error: { code: "INVALID_HANDLE" } });
+    return;
+  }
+
+  const warm = getFreshCachedAnalysis(handle);
+  if (warm) {
+    res.json({ jobId: "cached", result: warm });
     return;
   }
 

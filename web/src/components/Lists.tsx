@@ -88,8 +88,10 @@ export function WeakSpots(props: {
               <span className="weak-count mono">{row.attempts}</span>
               <span className="weak-count mono">{row.failures}</span>
               <span className="weak-rate mono">
-                {pct}%
-                {row.thin && <span className="thin-badge">thin</span>}
+                <span className="weak-rate-num">{pct}%</span>
+                <span className="weak-thin-slot">
+                  {row.thin && <span className="thin-badge">thin</span>}
+                </span>
               </span>
               <span className="weak-bar-track" aria-hidden="true">
                 <span

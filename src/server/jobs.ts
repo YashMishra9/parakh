@@ -10,7 +10,12 @@ import {
   getProblems,
   getSubmissions,
   getUser,
+  readCache,
 } from "./cache.js";
+import { CACHE_TTLS } from "../shared/config.js";
+import type { Contest, User } from "../shared/types.js";
+import type { ProblemsetPayload } from "./cache.js";
+import type { DigestSubmission } from "./digest.js";
 import { CfError, HandleNotFound, RateLimitedError } from "./cf/client.js";
 import { buildDigest } from "./digest.js";
 
@@ -240,6 +245,73 @@ async function runJob(job: JobRecord): Promise<void> {
     }
     job.resolveDone();
   }
+}
+
+export function getFreshCachedAnalysis(handle: string): FullAnalysis | null {
+  const lower = handle.trim().toLowerCase();
+  const userHit = readCache<User>(`info:${lower}`, CACHE_TTLS.info);
+  const subsHit = readCache<DigestSubmission[]>(`status:${lower}`, CACHE_TTLS.status);
+  const psHit = readCache<ProblemsetPayload>("problemset", CACHE_TTLS.problemset);
+  const contestsHit = readCache<Contest[]>("contests", CACHE_TTLS.contests);
+
+  if (
+    !userHit || userHit.stale ||
+    !subsHit || subsHit.stale ||
+    !psHit || psHit.stale ||
+    !contestsHit || contestsHit.stale
+  ) {
+    return null;
+  }
+
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  const baseline = loadBaseline();
+  const digest = buildDigest(subsHit.payload, userHit.payload.rating ?? null);
+  const core = analyze(digest, userHit.payload, {
+    contests: contestsHit.payload,
+    baseline,
+    nowSeconds,
+  });
+  const { next, nextMeta } = buildNextTwenty(
+    digest,
+    userHit.payload,
+    core.diagnosis,
+    psHit.payload,
+  );
+
+  return {
+    handle: userHit.payload.handle,
+    generatedAt: new Date(nowSeconds * 1000).toISOString(),
+    cache: {
+      status: "fresh",
+      ageSeconds: Math.max(0, nowSeconds - subsHit.fetchedAt),
+    },
+    user: {
+      handle: userHit.payload.handle,
+      rating: userHit.payload.rating ?? null,
+      maxRating: userHit.payload.maxRating ?? null,
+      rank: userHit.payload.rank ?? null,
+      maxRank: userHit.payload.maxRank ?? null,
+      registeredAt:
+        userHit.payload.registrationTimeSeconds != null
+          ? new Date(userHit.payload.registrationTimeSeconds * 1000)
+              .toISOString()
+              .slice(0, 10)
+          : null,
+      lastSubmissionAt: digest.coverage.lastSubmissionAt,
+    },
+    coverage: core.coverage,
+    bands: core.bands,
+    diagnosis: core.diagnosis,
+    cells: core.cells,
+    grid: core.grid,
+    weak: core.weak,
+    next,
+    nextMeta,
+    upsolve: core.upsolve,
+    trend: core.trend,
+    speed: core.speed,
+    target: null,
+  };
 }
 
 export function startOrGetJob(handle: string): { jobId: string } {

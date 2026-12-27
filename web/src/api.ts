@@ -1,6 +1,8 @@
 import type { FullAnalysis, JobSnapshot, TargetPlan } from "./types.js";
 
-export async function startAnalysis(handle: string): Promise<{ jobId: string }> {
+export async function startAnalysis(
+  handle: string,
+): Promise<{ jobId: string; result?: FullAnalysis }> {
   const res = await fetch("/api/analyze", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -9,7 +11,7 @@ export async function startAnalysis(handle: string): Promise<{ jobId: string }> 
   if (!res.ok) {
     throw new Error(`HTTP ${res.status}`);
   }
-  return (await res.json()) as { jobId: string };
+  return (await res.json()) as { jobId: string; result?: FullAnalysis };
 }
 
 export async function fetchJob(jobId: string): Promise<JobSnapshot> {
