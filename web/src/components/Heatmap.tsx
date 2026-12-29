@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { MIN_ATTEMPTS } from "../../../src/shared/config.js";
 import type { AnalysisCell, GridCell } from "../types.js";
 
@@ -38,6 +38,11 @@ export function Heatmap(props: {
 }) {
   const [expanded, setExpanded] = useState(false);
   const [tooltip, setTooltip] = useState<TooltipData | null>(null);
+  const [activeCoord, setActiveCoord] = useState<{ row: number; col: number }>({
+    row: 0,
+    col: 0,
+  });
+  const cellRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
   const { rows, lookup } = useMemo(() => {
     const source: Array<{ tag: string; band: string; attempts: number; failures: number }> =
@@ -74,12 +79,60 @@ export function Heatmap(props: {
 
   const visibleRows = expanded ? rows : rows.slice(0, INITIAL_ROWS);
   const hiddenCount = rows.length - INITIAL_ROWS;
-  const gridTemplate = `auto repeat(${props.bands.length}, 26px)`;
+  const gridTemplate = `auto repeat(${props.bands.length}, 32px)`;
+
+  const showTooltipFor = (
+    el: HTMLElement,
+    tag: string,
+    band: string,
+    attempts: number,
+    failures: number,
+    ratePct: number,
+  ) => {
+    if (attempts === 0) {
+      setTooltip(null);
+      return;
+    }
+    const rect = el.getBoundingClientRect();
+    setTooltip({
+      tag,
+      band,
+      attempts,
+      failures,
+      ratePct,
+      x: Math.min(rect.left + rect.width / 2, window.innerWidth - 110),
+      y: rect.top - 8,
+    });
+  };
+
+  const handleCellKeyDown = (
+    e: KeyboardEvent<HTMLDivElement>,
+    rowIdx: number,
+    colIdx: number,
+  ) => {
+    let nextRow = rowIdx;
+    let nextCol = colIdx;
+    if (e.key === "ArrowRight") nextCol = Math.min(props.bands.length - 1, colIdx + 1);
+    else if (e.key === "ArrowLeft") nextCol = Math.max(0, colIdx - 1);
+    else if (e.key === "ArrowDown") nextRow = Math.min(visibleRows.length - 1, rowIdx + 1);
+    else if (e.key === "ArrowUp") nextRow = Math.max(0, rowIdx - 1);
+    else if (e.key === "Home") nextCol = 0;
+    else if (e.key === "End") nextCol = props.bands.length - 1;
+    else return;
+
+    e.preventDefault();
+    setActiveCoord({ row: nextRow, col: nextCol });
+    const nextEl = cellRefs.current.get(`${nextRow}:${nextCol}`);
+    nextEl?.focus();
+  };
 
   return (
     <section className="block" id="heatmap">
       <div className="block-header">
         <h2 className="block-title">Raw results</h2>
+        <span className="heatmap-legend">
+          integer = failure % &middot; dot = under 5 attempts
+        </span>
       </div>
 
       <div
@@ -87,57 +140,82 @@ export function Heatmap(props: {
         onScroll={() => setTooltip(null)}
         onMouseLeave={() => setTooltip(null)}
       >
-        <div className="heatmap-grid" style={{ gridTemplateColumns: gridTemplate }}>
-          {visibleRows.map((tag) => (
-            <div key={tag} className="heatmap-row-group">
-              <div className="heatmap-tag" title={tag}>
+        <div
+          className="heatmap-grid"
+          role="grid"
+          aria-label="Raw submission results by tag and rating band"
+          style={{ gridTemplateColumns: gridTemplate }}
+        >
+          {visibleRows.map((tag, rowIdx) => (
+            <div key={tag} className="heatmap-row-group" role="row">
+              <div className="heatmap-tag" role="rowheader" title={tag}>
                 {tag}
               </div>
-              {props.bands.map((band) => {
+              {props.bands.map((band, colIdx) => {
                 const entry = lookup.get(`${tag}\0${band}`);
                 const attempts = entry?.attempts ?? 0;
                 const failures = entry?.failures ?? 0;
                 const isSolid = attempts >= MIN_ATTEMPTS;
+                const isHollow = attempts > 0 && !isSolid;
                 const ratePct = attempts > 0 ? Math.round((failures / attempts) * 100) : 0;
+                const ariaLabel = isSolid
+                  ? `${tag}, ${bandEnDash(band)}: ${ratePct}% failed, ${failures} of ${attempts} attempts`
+                  : isHollow
+                    ? `${tag}, ${bandEnDash(band)}: under 5 attempts, ${failures} of ${attempts} failed`
+                    : `${tag}, ${bandEnDash(band)}: no attempts`;
+                const isActive =
+                  activeCoord.row === rowIdx && activeCoord.col === colIdx;
 
                 return (
                   <div
                     key={band}
-                    className={`heatmap-cell ${isSolid ? heatClass(ratePct) : "heat-hollow"}`}
+                    ref={(node) => {
+                      const refKey = `${rowIdx}:${colIdx}`;
+                      if (node) cellRefs.current.set(refKey, node);
+                      else cellRefs.current.delete(refKey);
+                    }}
+                    role="gridcell"
+                    tabIndex={isActive ? 0 : -1}
+                    aria-label={ariaLabel}
+                    className={`heatmap-cell ${
+                      isSolid ? heatClass(ratePct) : isHollow ? "heat-hollow" : "heat-empty"
+                    }`}
                     data-grid-cell={attempts > 0 ? "true" : undefined}
                     data-tag={tag}
                     data-band={band}
                     data-attempts={attempts}
                     data-failures={failures}
                     data-rate={isSolid ? ratePct : undefined}
-                    onMouseEnter={(e) => {
-                      if (attempts === 0) {
-                        setTooltip(null);
-                        return;
-                      }
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      setTooltip({
-                        tag,
-                        band,
-                        attempts,
-                        failures,
-                        ratePct,
-                        x: Math.min(rect.left + rect.width / 2, window.innerWidth - 110),
-                        y: rect.top - 8,
-                      });
+                    onKeyDown={(e) => handleCellKeyDown(e, rowIdx, colIdx)}
+                    onFocus={(e) => {
+                      setActiveCoord({ row: rowIdx, col: colIdx });
+                      showTooltipFor(e.currentTarget, tag, band, attempts, failures, ratePct);
                     }}
-                  />
+                    onBlur={() => setTooltip(null)}
+                    onMouseEnter={(e) =>
+                      showTooltipFor(e.currentTarget, tag, band, attempts, failures, ratePct)
+                    }
+                  >
+                    {isSolid ? String(ratePct) : isHollow ? "\u00b7" : ""}
+                  </div>
                 );
               })}
             </div>
           ))}
 
-          <div className="heatmap-corner" />
-          {props.bands.map((band) => (
-            <div key={band} className="heatmap-col-head" title={bandEnDash(band)}>
-              {bandShortLabel(band)}
-            </div>
-          ))}
+          <div className="heatmap-row-group" role="row">
+            <div className="heatmap-corner" role="presentation" />
+            {props.bands.map((band) => (
+              <div
+                key={band}
+                className="heatmap-col-head"
+                role="columnheader"
+                title={bandEnDash(band)}
+              >
+                {bandShortLabel(band)}
+              </div>
+            ))}
+          </div>
         </div>
       </div>
 

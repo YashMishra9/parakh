@@ -1,11 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import express from "express";
+import express, { type Request } from "express";
 import { APP_NAME } from "../shared/config.js";
 import { buildTargetPlan } from "./analysis.js";
 import { getRating, getSubmissions, getUser, initCache } from "./cache.js";
 import { renderCardPng } from "./card.js";
+import { HandleNotFound } from "./cf/client.js";
 import { buildDigest } from "./digest.js";
 import {
   getFreshCachedAnalysis,
@@ -16,9 +17,20 @@ import {
 } from "./jobs.js";
 
 const SYNC_ANALYZE_TIMEOUT_MS = 60_000;
+const SITE_DESCRIPTION =
+  "Estimate your Codeforces ability rating per tag, get ten prescribed problems, and follow a four-week training plan.";
 
 const app = express();
+app.set("trust proxy", true);
 app.use(express.json());
+
+function getRequestOrigin(req: Request): string {
+  const fwdProto = req.get("x-forwarded-proto")?.split(",")[0]?.trim();
+  const proto = fwdProto || req.protocol || "http";
+  const fwdHost = req.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const host = fwdHost || req.get("host") || "localhost";
+  return `${proto}://${host}`;
+}
 
 app.get("/healthz", (_req, res) => {
   res.json({ ok: true });
@@ -139,11 +151,9 @@ app.get("/api/card/:handle.png", async (req, res) => {
       return;
     }
 
-    const host = req.get("host");
+    const origin = getRequestOrigin(req);
     const encodedHandle = encodeURIComponent(outcome.result.user.handle);
-    const shareLink = host
-      ? `${host}/?handle=${encodedHandle}`
-      : `${APP_NAME.toLowerCase()} \u00b7 ?handle=${encodedHandle}`;
+    const shareLink = `${origin}/?handle=${encodedHandle}`;
     const png = await renderCardPng(outcome.result, format, shareLink);
     res.setHeader("Content-Type", "image/png");
     res.setHeader("Cache-Control", "public, max-age=1800");
@@ -162,6 +172,42 @@ function escapeAttr(value: string): string {
     .replace(/>/g, "&gt;");
 }
 
+function renderHtml(
+  baseHtml: string,
+  opts: {
+    title: string;
+    description?: string;
+    ogUrl?: string;
+    ogImage?: string;
+  },
+): string {
+  const desc = opts.description ?? SITE_DESCRIPTION;
+  let html = baseHtml.replace(
+    /<title>[\s\S]*?<\/title>/i,
+    `<title>${escapeAttr(opts.title)}</title>`,
+  );
+
+  const metaTags = [
+    `<meta property="og:title" content="${escapeAttr(opts.title)}" />`,
+    `<meta property="og:description" content="${escapeAttr(desc)}" />`,
+    `<meta property="og:type" content="website" />`,
+  ];
+  if (opts.ogUrl) {
+    metaTags.push(`<meta property="og:url" content="${escapeAttr(opts.ogUrl)}" />`);
+  }
+  if (opts.ogImage) {
+    metaTags.push(
+      `<meta property="og:image" content="${escapeAttr(opts.ogImage)}" />`,
+      `<meta property="og:image:width" content="1200" />`,
+      `<meta property="og:image:height" content="630" />`,
+      `<meta name="twitter:card" content="summary_large_image" />`,
+      `<meta name="twitter:image" content="${escapeAttr(opts.ogImage)}" />`,
+    );
+  }
+
+  return html.replace("</head>", `    ${metaTags.join("\n    ")}\n  </head>`);
+}
+
 const isProduction = process.env.NODE_ENV === "production";
 const port = Number(process.env.PORT ?? (isProduction ? 8080 : 3000));
 
@@ -172,36 +218,68 @@ if (isProduction) {
   if (fs.existsSync(webDist) && fs.existsSync(indexPath)) {
     const baseHtml = fs.readFileSync(indexPath, "utf8");
     app.use(express.static(webDist, { index: false }));
-    const injectOg = (handle: string): string => {
-      const safeHandle = escapeAttr(handle);
-      const ogImage = `/api/card/${encodeURIComponent(handle)}.png?format=og`;
-      const meta = [
-        `<meta property="og:title" content="${safeHandle} \u2014 ${escapeAttr(APP_NAME)}" />`,
-        `<meta property="og:image" content="${escapeAttr(ogImage)}" />`,
-        `<meta property="og:image:width" content="1200" />`,
-        `<meta property="og:image:height" content="630" />`,
-        `<meta name="twitter:card" content="summary_large_image" />`,
-        `<meta name="twitter:image" content="${escapeAttr(ogImage)}" />`,
-      ].join("\n    ");
-      return baseHtml.replace("</head>", `    ${meta}\n  </head>`);
+
+    const serveHandlePage = async (req: Request, res: express.Response, handle: string) => {
+      const origin = getRequestOrigin(req);
+      const encodedHandle = encodeURIComponent(handle);
+      const ogUrl = `${origin}${req.originalUrl}`;
+      const ogImage = `${origin}/api/card/${encodedHandle}.png?format=og`;
+
+      let status = 200;
+      let resolvedHandle = handle;
+      let title = `${handle} \u2014 ${APP_NAME}`;
+      try {
+        const userRes = await getUser(handle);
+        resolvedHandle = userRes.payload.handle;
+        title = `${resolvedHandle} \u2014 ${APP_NAME}`;
+      } catch (err) {
+        if (err instanceof HandleNotFound) {
+          status = 404;
+          title = `No such handle \u2014 ${APP_NAME}`;
+        }
+      }
+
+      const resolvedOgImage = `${origin}/api/card/${encodeURIComponent(resolvedHandle)}.png?format=og`;
+      res.status(status);
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.send(
+        renderHtml(baseHtml, {
+          title,
+          ogUrl,
+          ogImage: status === 200 ? resolvedOgImage : ogImage,
+        }),
+      );
     };
 
     app.get("/", (req, res) => {
       const handle = typeof req.query.handle === "string" ? req.query.handle.trim() : "";
       if (handle) {
-        res.setHeader("Content-Type", "text/html; charset=utf-8");
-        res.send(injectOg(handle));
+        void serveHandlePage(req, res, handle);
         return;
       }
-      res.sendFile(indexPath);
+      const origin = getRequestOrigin(req);
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.send(
+        renderHtml(baseHtml, {
+          title: `${APP_NAME} \u2014 Codeforces ability model`,
+          ogUrl: `${origin}/`,
+        }),
+      );
     });
+
     app.get("/h/:handle", (req, res) => {
       const handle = req.params.handle.trim();
-      res.setHeader("Content-Type", "text/html; charset=utf-8");
-      res.send(injectOg(handle));
+      if (!handle) {
+        res.status(404).setHeader("Content-Type", "text/html; charset=utf-8");
+        res.send(renderHtml(baseHtml, { title: `Not found \u2014 ${APP_NAME}` }));
+        return;
+      }
+      void serveHandlePage(req, res, handle);
     });
+
     app.get("*", (_req, res) => {
-      res.sendFile(indexPath);
+      res.status(404).setHeader("Content-Type", "text/html; charset=utf-8");
+      res.send(renderHtml(baseHtml, { title: `Not found \u2014 ${APP_NAME}` }));
     });
   }
 }

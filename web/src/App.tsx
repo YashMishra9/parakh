@@ -6,14 +6,7 @@ import { Heatmap } from "./components/Heatmap.js";
 import { Prescription } from "./components/Prescription.js";
 import { ProgressView } from "./components/ProgressView.js";
 import { ShareCardModal } from "./components/ShareCardModal.js";
-import { TargetPlanner } from "./components/TargetPlanner.js";
 import { TrainingPlan } from "./components/TrainingPlan.js";
-import {
-  NO_CONTESTS_FIXTURE,
-  POPULATED_FIXTURE,
-  STALE_FIXTURE,
-  THIN_FIXTURE,
-} from "./fixtures.js";
 import { resolveShortcut } from "./keyboard.js";
 import type { FullAnalysis, JobError, JobSnapshot } from "./types.js";
 
@@ -36,6 +29,10 @@ function humanizeAge(seconds: number): string {
 function getHandleFromPath(pathname: string): string | null {
   const match = pathname.match(/^\/h\/([^/]+)\/?$/);
   return match ? decodeURIComponent(match[1]) : null;
+}
+
+function isKnownRoute(pathname: string): boolean {
+  return pathname === "/" || getHandleFromPath(pathname) !== null;
 }
 
 function Header(props: {
@@ -229,7 +226,7 @@ function LoadingView(props: {
   handle: string;
   stage: JobSnapshot["stage"];
   fetched: number;
-  tagCount?: number;
+  waking?: boolean;
   onHome: () => void;
   onRefresh: () => void;
 }) {
@@ -243,7 +240,9 @@ function LoadingView(props: {
       />
       <div className="loading-status" role="status" aria-live="polite">
         <div className="stage-line">
-          <span className="loading-label">Analyzing</span>
+          <span className="loading-label">
+            {props.waking ? "Waking server" : "Analyzing"}
+          </span>
           {props.stage === "submissions" && props.fetched > 0 && (
             <span className="loading-count">
               {props.fetched.toLocaleString("en-US")}
@@ -252,7 +251,9 @@ function LoadingView(props: {
         </div>
         <div className="loading-bar" aria-hidden="true" />
         <p className="loading-note">
-          First run takes about 20 seconds. That is one request every two seconds, which is Codeforces&apos; rule, not ours.
+          {props.waking
+            ? "The free host is waking from sleep. This can take up to a minute and retries automatically."
+            : "First run takes about 20 seconds. That is one request every two seconds, which is Codeforces' rule, not ours."}
         </p>
       </div>
     </div>
@@ -272,6 +273,22 @@ function NotFoundView(props: { handle: string; onReset: () => void }) {
         </p>
         <button type="button" className="btn" onClick={props.onReset}>
           Try another handle
+        </button>
+      </div>
+    </main>
+  );
+}
+
+function RouteNotFoundView(props: { pathname: string; onHome: () => void }) {
+  return (
+    <main className="centered-state">
+      <div className="centered-state-inner">
+        <h1 className="state-heading">Page not found.</h1>
+        <p className="state-body">
+          Nothing lives at <span className="mono">{props.pathname}</span>.
+        </p>
+        <button type="button" className="btn" onClick={props.onHome}>
+          Back to Parakh
         </button>
       </div>
     </main>
@@ -316,7 +333,7 @@ function ErrorView(props: {
           <>
             <h1 className="state-heading">Something broke on our side.</h1>
             <p className="state-body">
-              The error id is <span className="mono">{props.errorId ?? "a1b2c3d4"}</span>. Send it to whoever runs this.
+              The error id is <span className="mono">{props.errorId ?? "unknown"}</span>. Send it to whoever runs this.
             </p>
           </>
         )}
@@ -337,16 +354,18 @@ function ProfileBlocks(props: {
 
   return (
     <>
-      {props.showBanners !== false && data.cache.status === "stale" && !data.profile.provisional && (
-        <div className="banner" role="status">
-          <span className="banner-amber-text">
-            Showing data from {humanizeAge(data.cache.ageSeconds)} ago. Codeforces is not answering right now.
-          </span>
-          <button type="button" className="btn-link" onClick={props.onRefresh}>
-            Refresh
-          </button>
-        </div>
-      )}
+      {props.showBanners !== false &&
+        data.cache.status === "stale" &&
+        !data.profile.provisional && (
+          <div className="banner" role="status">
+            <span className="banner-amber-text">
+              Showing data from {humanizeAge(data.cache.ageSeconds)} ago. Codeforces is not answering right now.
+            </span>
+            <button type="button" className="btn-link" onClick={props.onRefresh}>
+              Refresh
+            </button>
+          </div>
+        )}
 
       <AbilityProfile
         profile={data.profile}
@@ -380,9 +399,8 @@ function ResultView(props: {
   data: FullAnalysis;
   onHome: () => void;
   onRefresh: () => void;
-  initialCardOpen?: boolean;
 }) {
-  const [cardOpen, setCardOpen] = useState(Boolean(props.initialCardOpen));
+  const [cardOpen, setCardOpen] = useState(false);
   const { data } = props;
 
   return (
@@ -426,63 +444,7 @@ function ResultView(props: {
   );
 }
 
-function TargetStatesView(props: { onHome: () => void; onRefresh: () => void }) {
-  const examples = [
-    { input: "2174", msg: "That is behind you. You are 2174." },
-    { input: "4500", msg: "Above 4000 nobody has been. Pick something below." },
-    {
-      input: "2400",
-      msg: "No tag has five failures below 2400. The plan is to keep doing what you are doing.",
-    },
-  ];
-  return (
-    <div className="page">
-      <Header
-        handle={POPULATED_FIXTURE.user.handle}
-        rating={POPULATED_FIXTURE.user.rating}
-        maxRating={POPULATED_FIXTURE.user.maxRating}
-        ageSeconds={POPULATED_FIXTURE.cache.ageSeconds}
-        onHome={props.onHome}
-        onRefresh={props.onRefresh}
-      />
-      <section className="block block-first diagnosis-block">
-        <h2 className="block-title">The profile</h2>
-        <p className="diagnosis-sentence">{POPULATED_FIXTURE.profile.sentence}</p>
-      </section>
-      <section className="block" id="target">
-        <div className="block-header">
-          <div>
-            <h2 className="block-title">Target</h2>
-            <p className="block-note next-sub">type a rating you want</p>
-          </div>
-        </div>
-        <div className="target-examples">
-          {examples.map((ex) => (
-            <div key={ex.input} className="target-example-item">
-              <div className="target-form">
-                <input
-                  className="target-input mono"
-                  type="text"
-                  readOnly
-                  value={ex.input}
-                  aria-label={`Target rating ${ex.input}`}
-                />
-                <button type="button" className="btn btn-compact">
-                  Show me
-                </button>
-              </div>
-              <p className="target-message">{ex.msg}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-    </div>
-  );
-}
-
 function CompareView(props: {
-  leftHandle: string;
-  rightHandle: string;
   left: FullAnalysis;
   right: FullAnalysis;
   onHome: () => void;
@@ -548,10 +510,14 @@ export function App() {
     stage: "submissions",
     fetched: 0,
   });
+  const [waking, setWaking] = useState(false);
   const [showLoadingUi, setShowLoadingUi] = useState(false);
   const [result, setResult] = useState<FullAnalysis | null>(null);
   const [compareResult, setCompareResult] = useState<FullAnalysis | null>(null);
-  const [jobError, setJobError] = useState<JobError | null>(null);
+  const [jobError, setJobError] = useState<{
+    handle: string;
+    error: JobError;
+  } | null>(null);
   const [runNonce, setRunNonce] = useState(0);
   const [resetSignal, setResetSignal] = useState(0);
   const [focusSignal, setFocusSignal] = useState(0);
@@ -592,8 +558,6 @@ export function App() {
         if (existingInput) {
           existingInput.focus();
         } else {
-          // Open landing input in-place without pushing "/" onto browser history,
-          // so Back from the next handle returns straight to the previous handle.
           setSearchOpen(true);
           setFocusSignal((n) => n + 1);
         }
@@ -619,13 +583,31 @@ export function App() {
   };
 
   const url = new URL(locationKey, window.location.origin);
-  const forcedState = url.searchParams.get("state");
+  const unknownRoute = !isKnownRoute(url.pathname);
   const queryHandle = url.searchParams.get("handle")?.trim() || null;
-  const routeHandle = queryHandle ?? getHandleFromPath(url.pathname);
-  const compareHandle = url.searchParams.get("vs")?.trim() || null;
+  const routeHandle = unknownRoute
+    ? null
+    : queryHandle ?? getHandleFromPath(url.pathname);
+  const compareHandle = unknownRoute
+    ? null
+    : url.searchParams.get("vs")?.trim() || null;
 
   useEffect(() => {
-    if (forcedState || !routeHandle) {
+    if (unknownRoute) {
+      document.title = `Not found \u2014 ${APP_NAME}`;
+    } else if (jobError?.error.code === "HANDLE_NOT_FOUND") {
+      document.title = `No such handle \u2014 ${APP_NAME}`;
+    } else if (routeHandle && compareHandle) {
+      document.title = `${routeHandle} vs ${compareHandle} \u2014 ${APP_NAME}`;
+    } else if (routeHandle) {
+      document.title = `${routeHandle} \u2014 ${APP_NAME}`;
+    } else {
+      document.title = `${APP_NAME} \u2014 Codeforces ability model`;
+    }
+  }, [unknownRoute, routeHandle, compareHandle, jobError]);
+
+  useEffect(() => {
+    if (!routeHandle) {
       return;
     }
 
@@ -635,6 +617,7 @@ export function App() {
     setResult(null);
     setCompareResult(null);
     setJobError(null);
+    setWaking(false);
     setShowLoadingUi(false);
     setLoading({ state: "queued", stage: "submissions", fetched: 0 });
     timers.push(
@@ -650,49 +633,56 @@ export function App() {
       onDone: (data: FullAnalysis) => void,
       trackProgress: boolean,
     ) => {
-      try {
-        const started = await startAnalysis(handle);
-        if (cancelled) {
-          return;
-        }
-        if (started.result) {
-          onDone(started.result);
-          return;
-        }
-        const { jobId } = started;
-        const poll = async () => {
-          if (cancelled) {
+      const startWithRetry = async (attempt = 0): Promise<void> => {
+        if (cancelled) return;
+        try {
+          const started = await startAnalysis(handle);
+          if (cancelled) return;
+          setWaking(false);
+          if (started.result) {
+            onDone(started.result);
             return;
           }
-          try {
-            const snap = await fetchJob(jobId);
-            if (cancelled) {
-              return;
+          const { jobId } = started;
+          const poll = async () => {
+            if (cancelled) return;
+            try {
+              const snap = await fetchJob(jobId);
+              if (cancelled) return;
+              if (trackProgress) {
+                setLoading(snap);
+              }
+              if (snap.state === "done" && snap.result) {
+                onDone(snap.result);
+                return;
+              }
+              if (snap.state === "error" && snap.error) {
+                setJobError({ handle, error: snap.error });
+                return;
+              }
+              timers.push(setTimeout(poll, 350));
+            } catch {
+              if (!cancelled && attempt < 4) {
+                setWaking(true);
+                setShowLoadingUi(true);
+                timers.push(setTimeout(() => void startWithRetry(attempt + 1), 3000));
+              } else if (!cancelled) {
+                setJobError({ handle, error: { code: "FETCH_FAILED", status: 503 } });
+              }
             }
-            if (trackProgress) {
-              setLoading(snap);
-            }
-            if (snap.state === "done" && snap.result) {
-              onDone(snap.result);
-              return;
-            }
-            if (snap.state === "error" && snap.error) {
-              setJobError(snap.error);
-              return;
-            }
-            timers.push(setTimeout(poll, 350));
-          } catch {
-            if (!cancelled) {
-              setJobError({ code: "FETCH_FAILED", status: 503 });
-            }
+          };
+          await poll();
+        } catch {
+          if (!cancelled && attempt < 4) {
+            setWaking(true);
+            setShowLoadingUi(true);
+            timers.push(setTimeout(() => void startWithRetry(attempt + 1), 3000));
+          } else if (!cancelled) {
+            setJobError({ handle, error: { code: "FETCH_FAILED", status: 503 } });
           }
-        };
-        await poll();
-      } catch {
-        if (!cancelled) {
-          setJobError({ code: "FETCH_FAILED", status: 503 });
         }
-      }
+      };
+      await startWithRetry(0);
     };
 
     void runOne(routeHandle, (data) => setResult(data), true);
@@ -706,7 +696,7 @@ export function App() {
         clearTimeout(timer);
       }
     };
-  }, [routeHandle, compareHandle, forcedState, runNonce]);
+  }, [routeHandle, compareHandle, runNonce]);
 
   const goHome = () => {
     setSearchOpen(false);
@@ -718,14 +708,6 @@ export function App() {
     setRunNonce((n) => n + 1);
   };
   const refresh = () => {
-    if (forcedState) {
-      if (routeHandle) {
-        navigate(`/?handle=${encodeURIComponent(routeHandle)}`);
-      } else {
-        navigate("/");
-      }
-      return;
-    }
     setRunNonce((n) => n + 1);
   };
 
@@ -740,148 +722,8 @@ export function App() {
     );
   }
 
-  if (forcedState === "landing") {
-    return (
-      <Landing
-        initialValue=""
-        resetSignal={resetSignal}
-        focusSignal={focusSignal}
-        onSubmit={analyzeHandle}
-      />
-    );
-  }
-  if (forcedState === "loading") {
-    return (
-      <LoadingView
-        handle={routeHandle ?? "Fefer_Ivan"}
-        stage="submissions"
-        fetched={8412}
-        onHome={goHome}
-        onRefresh={refresh}
-      />
-    );
-  }
-  if (forcedState === "populated") {
-    return <ResultView data={POPULATED_FIXTURE} onHome={goHome} onRefresh={refresh} />;
-  }
-  if (forcedState === "notfound" || forcedState === "not-found") {
-    return <NotFoundView handle={routeHandle ?? "zzzznotarealhandle"} onReset={goHome} />;
-  }
-  if (forcedState === "thin" || forcedState === "thin-history") {
-    return <ResultView data={THIN_FIXTURE} onHome={goHome} onRefresh={refresh} />;
-  }
-  if (forcedState === "nocontests" || forcedState === "no-contests") {
-    return <ResultView data={NO_CONTESTS_FIXTURE} onHome={goHome} onRefresh={refresh} />;
-  }
-  if (forcedState === "nofetch" || forcedState === "codeforces-down") {
-    return (
-      <ErrorView
-        handle={routeHandle ?? "Fefer_Ivan"}
-        kind="nofetch"
-        onHome={goHome}
-        onRetry={refresh}
-      />
-    );
-  }
-  if (forcedState === "ratelimited") {
-    return (
-      <ErrorView
-        handle={routeHandle ?? "Fefer_Ivan"}
-        kind="ratelimited"
-        onHome={goHome}
-        onRetry={refresh}
-      />
-    );
-  }
-  if (forcedState === "stale") {
-    return <ResultView data={STALE_FIXTURE} onHome={goHome} onRefresh={refresh} />;
-  }
-  if (forcedState === "target") {
-    return <TargetStatesView onHome={goHome} onRefresh={refresh} />;
-  }
-  if (forcedState === "target-behind") {
-    return (
-      <div className="page">
-        <Header
-          handle="Fefer_Ivan"
-          rating={2174}
-          maxRating={2476}
-          ageSeconds={120}
-          onHome={goHome}
-          onRefresh={refresh}
-        />
-        <TargetPlanner
-          handle="Fefer_Ivan"
-          currentRating={2174}
-          hidden={false}
-          forcedInput="2174"
-          forcedMessage="That is behind you. You are 2174."
-        />
-      </div>
-    );
-  }
-  if (forcedState === "target-above") {
-    return (
-      <div className="page">
-        <Header
-          handle="Fefer_Ivan"
-          rating={2174}
-          maxRating={2476}
-          ageSeconds={120}
-          onHome={goHome}
-          onRefresh={refresh}
-        />
-        <TargetPlanner
-          handle="Fefer_Ivan"
-          currentRating={2174}
-          hidden={false}
-          forcedInput="4500"
-          forcedMessage="Above 4000 nobody has been. Pick something below."
-        />
-      </div>
-    );
-  }
-  if (forcedState === "target-empty") {
-    return (
-      <div className="page">
-        <Header
-          handle="Fefer_Ivan"
-          rating={2174}
-          maxRating={2476}
-          ageSeconds={120}
-          onHome={goHome}
-          onRefresh={refresh}
-        />
-        <TargetPlanner
-          handle="Fefer_Ivan"
-          currentRating={2174}
-          hidden={false}
-          forcedInput="2400"
-          forcedMessage="No tag has five failures below 2400. The plan is to keep doing what you are doing."
-        />
-      </div>
-    );
-  }
-  if (forcedState === "card" || forcedState === "share-card") {
-    return (
-      <ResultView
-        data={POPULATED_FIXTURE}
-        onHome={goHome}
-        onRefresh={refresh}
-        initialCardOpen
-      />
-    );
-  }
-  if (forcedState === "error" || forcedState === "internal-error") {
-    return (
-      <ErrorView
-        handle={routeHandle ?? "Fefer_Ivan"}
-        kind="error"
-        errorId="a1b2c3d4"
-        onHome={goHome}
-        onRetry={refresh}
-      />
-    );
+  if (unknownRoute) {
+    return <RouteNotFoundView pathname={url.pathname} onHome={goHome} />;
   }
 
   if (!routeHandle) {
@@ -896,25 +738,25 @@ export function App() {
   }
 
   if (jobError) {
-    if (jobError.code === "HANDLE_NOT_FOUND") {
-      return <NotFoundView handle={routeHandle} onReset={goHome} />;
+    if (jobError.error.code === "HANDLE_NOT_FOUND") {
+      return <NotFoundView handle={jobError.handle} onReset={goHome} />;
     }
-    if (jobError.code === "RATE_LIMITED") {
+    if (jobError.error.code === "RATE_LIMITED") {
       return (
         <ErrorView
-          handle={routeHandle}
+          handle={jobError.handle}
           kind="ratelimited"
           onHome={goHome}
           onRetry={refresh}
         />
       );
     }
-    if (jobError.code === "INTERNAL") {
+    if (jobError.error.code === "INTERNAL") {
       return (
         <ErrorView
-          handle={routeHandle}
+          handle={jobError.handle}
           kind="error"
-          errorId={jobError.id}
+          errorId={jobError.error.id}
           onHome={goHome}
           onRetry={refresh}
         />
@@ -922,7 +764,7 @@ export function App() {
     }
     return (
       <ErrorView
-        handle={routeHandle}
+        handle={jobError.handle}
         kind="nofetch"
         onHome={goHome}
         onRetry={refresh}
@@ -939,6 +781,7 @@ export function App() {
         handle={compareHandle ? `${routeHandle} vs ${compareHandle}` : routeHandle}
         stage={loading.stage}
         fetched={loading.fetched}
+        waking={waking}
         onHome={goHome}
         onRefresh={refresh}
       />
@@ -948,8 +791,6 @@ export function App() {
   if (compareHandle && compareResult) {
     return (
       <CompareView
-        leftHandle={routeHandle}
-        rightHandle={compareHandle}
         left={result}
         right={compareResult}
         onHome={goHome}
