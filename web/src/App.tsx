@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { APP_NAME } from "../../src/shared/config.js";
 import { fetchJob, startAnalysis } from "./api.js";
+import { AbilityProfile, GapMap } from "./components/AbilityProfile.js";
 import { Heatmap } from "./components/Heatmap.js";
-import { NextTwenty, UpsolveQueue, WeakSpots } from "./components/Lists.js";
-import { SpeedSection, TrendSection } from "./components/TrendSpeed.js";
 import { ShareCardModal } from "./components/ShareCardModal.js";
 import { TargetPlanner } from "./components/TargetPlanner.js";
 import {
@@ -34,25 +33,6 @@ function humanizeAge(seconds: number): string {
 function getHandleFromPath(pathname: string): string | null {
   const match = pathname.match(/^\/h\/([^/]+)\/?$/);
   return match ? decodeURIComponent(match[1]) : null;
-}
-
-function renderDiagnosisSentence(data: FullAnalysis) {
-  const sentence = data.diagnosis.sentence;
-  const tag = data.diagnosis.cell?.tag;
-  if (!tag) {
-    return sentence;
-  }
-  const idx = sentence.indexOf(tag);
-  if (idx === -1) {
-    return sentence;
-  }
-  return (
-    <>
-      {sentence.slice(0, idx)}
-      <em>{tag}</em>
-      {sentence.slice(idx + tag.length)}
-    </>
-  );
 }
 
 function Header(props: {
@@ -348,13 +328,13 @@ function DiagnosisBlocks(props: {
   showBanners?: boolean;
 }) {
   const { data } = props;
-  const isThinHistory = data.diagnosis.kind === "thin-history";
-  const hasNoContests =
-    data.user.rating == null && data.upsolve.length === 0 && data.speed.length === 0;
+  const [showRaw, setShowRaw] = useState(false);
+  const hasRawResults =
+    (data.grid && data.grid.length > 0) || data.cells.length > 0;
 
   return (
     <>
-      {props.showBanners !== false && data.cache.status === "stale" && (
+      {props.showBanners !== false && data.cache.status === "stale" && !data.profile.provisional && (
         <div className="banner" role="status">
           <span className="banner-amber-text">
             Showing data from {humanizeAge(data.cache.ageSeconds)} ago. Codeforces is not answering right now.
@@ -365,60 +345,20 @@ function DiagnosisBlocks(props: {
         </div>
       )}
 
-      {props.showBanners !== false && !isThinHistory && hasNoContests && (
-        <div className="banner" role="status">
-          <span className="banner-amber-text">
-            No rated contests yet. The map works from practice submissions; the upsolve queue needs contests and stays empty.
-          </span>
+      <AbilityProfile
+        profile={data.profile}
+        showRaw={showRaw}
+        onToggleRaw={() => setShowRaw((prev) => !prev)}
+        hasRawResults={Boolean(hasRawResults)}
+      />
+
+      {showRaw && hasRawResults && (
+        <div className="raw-results-panel" id="raw-results">
+          <Heatmap bands={data.bands} cells={data.cells} grid={data.grid} />
         </div>
       )}
 
-      <section className="block block-first diagnosis-block">
-        <h2 className="block-title">The diagnosis</h2>
-        {isThinHistory ? (
-          <>
-            <p className="diagnosis-sentence">
-              {data.coverage.counted} submissions is not enough to diagnose.
-            </p>
-            <p className="diagnosis-sub">
-              Fifty is where it starts saying something. Everything below is real, there is just not enough of it.
-            </p>
-          </>
-        ) : (
-          <p className="diagnosis-sentence">{renderDiagnosisSentence(data)}</p>
-        )}
-      </section>
-
-      <div className="analysis-pair">
-        <Heatmap bands={data.bands} cells={data.cells} grid={data.grid} />
-        <WeakSpots
-          handle={data.user.handle}
-          weak={data.weak}
-          canExportPng={!isThinHistory && data.diagnosis.kind !== "empty"}
-        />
-      </div>
-      <NextTwenty
-        items={data.next}
-        meta={data.nextMeta}
-        hidden={isThinHistory || data.diagnosis.kind === "empty"}
-      />
-      <UpsolveQueue
-        handle={data.user.handle}
-        items={data.upsolve}
-        noContests={hasNoContests}
-      />
-      <TrendSection rows={data.trend} thin={isThinHistory} />
-      <SpeedSection
-        rows={data.speed}
-        bands={data.bands}
-        noContests={hasNoContests}
-        thin={isThinHistory}
-      />
-      <TargetPlanner
-        handle={data.user.handle}
-        currentRating={data.user.rating}
-        hidden={isThinHistory}
-      />
+      <GapMap profile={data.profile} />
     </>
   );
 }
@@ -446,11 +386,9 @@ function ResultView(props: {
       <DiagnosisBlocks data={data} onRefresh={props.onRefresh} />
       <footer className="page-footer">
         <div className="footer-links">
-          <a href="#next-twenty">Next twenty</a>
+          <a href="#profile">Profile</a>
           <span aria-hidden="true">&middot;</span>
-          <a href="#upsolve">Upsolve</a>
-          <span aria-hidden="true">&middot;</span>
-          <a href="#trend">Trend</a>
+          <a href="#gap-map">Gap map</a>
         </div>
         <button
           type="button"

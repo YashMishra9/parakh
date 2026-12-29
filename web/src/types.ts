@@ -43,21 +43,110 @@ export interface Diagnosis {
   } | null;
 }
 
-export interface NextProblem {
+export interface VerdictMix {
+  wa: number;
+  tle: number;
+  mle: number;
+  re: number;
+  other: number;
+  totalFailures: number;
+  label: string;
+}
+
+export interface TagAbility {
+  tag: string;
+  ability: number;
+  interval: number;
+  low: number;
+  high: number;
+  attempts: number;
+  solves: number;
+  gap: number;
+  lowConfidence: boolean;
+  medianSolveMinutes: number | null;
+  verdictMix: VerdictMix;
+}
+
+export interface SplitEvidence {
+  contestAbility: number | null;
+  contestAttempts: number;
+  practiceAbility: number | null;
+  practiceAttempts: number;
+  diff: number | null;
+  note: string | null;
+}
+
+export interface AbilityProfile {
+  priorMean: number;
+  priorSd: number;
+  provisional: boolean;
+  sentence: string;
+  tags: TagAbility[];
+  split: SplitEvidence;
+}
+
+export interface PrescriptionItem {
   contestId: number;
   index: string;
   name: string;
   rating: number;
-  solvedCount: number;
+  tag: string;
   tags: string[];
+  p: number;
+  gap: number;
+  infoGain: number;
+  score: number;
+  gainLabel: "high" | "medium" | "steady";
+  reason: string;
   url: string;
 }
 
-export interface NextMeta {
+export interface PlanProblem {
+  contestId: number;
+  index: string;
+  name: string;
+  rating: number;
   tag: string;
-  target: number;
-  widenedBy: number;
-  candidates: number;
+  p: number;
+  reason: string;
+  isCheckpoint: boolean;
+  url: string;
+}
+
+export interface PlanWeek {
+  week: number;
+  startDate: string;
+  endDate: string;
+  focus: string;
+  problems: PlanProblem[];
+  checkpoint: PlanProblem[];
+}
+
+export interface TrainingPlan {
+  targetRating: number;
+  weeks: PlanWeek[];
+}
+
+export interface ProgressEntry {
+  tag: string;
+  previous: number;
+  current: number;
+  delta: number;
+  interval: number;
+}
+
+export interface ProgressReport {
+  windowDays: number;
+  hasPreviousFit: boolean;
+  previousFitAt: string | null;
+  moved: ProgressEntry[];
+  unchangedCount: number;
+  summary: string;
+  upsolveRate: {
+    solved: number;
+    total: number;
+    pct: number | null;
+  };
 }
 
 export interface UpsolveItem {
@@ -109,11 +198,13 @@ export interface FullAnalysis {
   cells: AnalysisCell[];
   grid?: GridCell[];
   weak: WeakCell[];
-  next: NextProblem[];
-  nextMeta: NextMeta | null;
   upsolve: UpsolveItem[];
   trend: TrendRow[];
   speed: SpeedRow[];
+  profile: AbilityProfile;
+  prescription: PrescriptionItem[];
+  plan: TrainingPlan;
+  progress: ProgressReport;
   target: null;
 }
 

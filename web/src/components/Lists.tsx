@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { downloadWeakSpotsCsv } from "../export.js";
-import type { NextMeta, NextProblem, UpsolveItem, WeakCell } from "../types.js";
+import type { UpsolveItem, WeakCell } from "../types.js";
 import {
   loadUpsolveDone,
   saveUpsolveDone,
@@ -47,7 +47,7 @@ export function WeakSpots(props: {
   return (
     <section className="block" id="weak-spots">
       <div className="block-header">
-        <h2 className="block-title">Weak spots</h2>
+        <h2 className="block-title">Weak spots (raw)</h2>
         <div className="export-actions">
           {props.canExportPng !== false && (
             <a
@@ -95,95 +95,6 @@ export function WeakSpots(props: {
   );
 }
 
-export function NextTwenty(props: {
-  items: NextProblem[];
-  meta: NextMeta | null;
-  hidden: boolean;
-}) {
-  const [copied, setCopied] = useState(false);
-
-  if (props.hidden || !props.meta) {
-    return null;
-  }
-
-  const validItems = props.items.filter((item) => item.rating != null);
-
-  const handleCopy = async () => {
-    const text = validItems
-      .map((p) => `${p.rating} ${p.index}. ${p.name} - ${p.url}`)
-      .join("\n");
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      const textarea = document.createElement("textarea");
-      textarea.value = text;
-      textarea.style.position = "fixed";
-      textarea.style.opacity = "0";
-      document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand("copy");
-      document.body.removeChild(textarea);
-    }
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
-  };
-
-  return (
-    <section className="block" id="next-twenty">
-      <div className="block-header">
-        <div>
-          <h2 className="block-title">Next twenty</h2>
-          <p className="block-note next-sub">
-            <span className="mono">{props.meta.tag}</span> at{" "}
-            <span className="mono">{props.meta.target}</span>, unsolved, easiest first
-            {props.meta.widenedBy > 0 ? ` (within \u00b1${props.meta.widenedBy})` : ""}
-          </p>
-        </div>
-        {validItems.length > 0 && (
-          <button
-            type="button"
-            className="btn btn-compact"
-            onClick={() => void handleCopy()}
-          >
-            {copied ? "Copied" : "Copy list"}
-          </button>
-        )}
-      </div>
-
-      <div className="problem-list">
-        {validItems.map((p) => (
-          <a
-            key={`${p.contestId}/${p.index}`}
-            href={p.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="problem-row"
-          >
-            <span className="problem-rating mono">{p.rating}</span>
-            <span className="problem-name">
-              <span className="mono">{p.index}.</span> {p.name}
-            </span>
-            <span className="problem-tags mono">
-              {p.tags.slice(0, 3).join(", ")}
-            </span>
-            <span className="problem-arrow mono" aria-hidden="true">
-              &#x2197;
-            </span>
-          </a>
-        ))}
-      </div>
-
-      {validItems.length < 20 && (
-        <p className="list-footnote">
-          Only {validItems.length} unsolved problems exist in{" "}
-          <span className="mono">{props.meta.tag}</span> within 300 of{" "}
-          <span className="mono">{props.meta.target}</span>.
-        </p>
-      )}
-    </section>
-  );
-}
-
 export function UpsolveQueue(props: {
   handle: string;
   items: UpsolveItem[];
@@ -205,16 +116,7 @@ export function UpsolveQueue(props: {
   };
 
   if (props.noContests) {
-    return (
-      <section className="block" id="upsolve">
-        <div className="block-header">
-          <h2 className="block-title">Upsolve</h2>
-        </div>
-        <p className="state-body">
-          No rated contests yet. The map works from practice submissions; the upsolve queue needs contests and stays empty.
-        </p>
-      </section>
-    );
+    return null;
   }
 
   const validItems = props.items.filter(
@@ -222,16 +124,7 @@ export function UpsolveQueue(props: {
   );
 
   if (validItems.length === 0) {
-    return (
-      <section className="block" id="upsolve">
-        <div className="block-header">
-          <h2 className="block-title">Upsolve</h2>
-        </div>
-        <p className="state-body">
-          Nothing to upsolve. Every problem you failed in a contest, you have since solved.
-        </p>
-      </section>
-    );
+    return null;
   }
 
   const visibleItems = expanded ? validItems : validItems.slice(0, UPSOLVE_INITIAL);

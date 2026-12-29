@@ -1,7 +1,17 @@
 import crypto from "node:crypto";
 import {
+  buildPrescription,
+  buildProgressReport,
+  buildTrainingPlan,
+  fitAbilityProfile,
+  type AbilityProfile,
+  type PrescriptionItem,
+  type ProgressReport,
+  type TrainingPlan,
+} from "./ability.js";
+import {
   analyze,
-  buildNextTwenty,
+  buildUpsolve,
   loadBaseline,
   type AnalysisResult,
 } from "./analysis.js";
@@ -11,6 +21,7 @@ import {
   getSubmissions,
   getUser,
   readCache,
+  writeCache,
 } from "./cache.js";
 import { CACHE_TTLS } from "../shared/config.js";
 import type { Contest, User } from "../shared/types.js";
@@ -20,11 +31,17 @@ import { CfError, HandleNotFound, RateLimitedError } from "./cf/client.js";
 import { buildDigest } from "./digest.js";
 
 export const JOB_TTL_MS = 10 * 60 * 1000;
+const FIT_HISTORY_TTL_SECONDS = 10 * 365 * 86_400;
 
 export type JobState = "queued" | "running" | "done" | "error";
 export type JobStage = "submissions" | "problems" | "tags" | "picking";
 
-export interface FullAnalysis extends AnalysisResult {
+interface StoredFit {
+  generatedAt: string;
+  tags: Array<{ tag: string; ability: number; interval: number }>;
+}
+
+export interface FullAnalysis extends Omit<AnalysisResult, "next" | "nextMeta"> {
   handle: string;
   generatedAt: string;
   cache: {
@@ -40,6 +57,10 @@ export interface FullAnalysis extends AnalysisResult {
     registeredAt: string | null;
     lastSubmissionAt: string | null;
   };
+  profile: AbilityProfile;
+  prescription: PrescriptionItem[];
+  plan: TrainingPlan;
+  progress: ProgressReport;
   target: null;
 }
 
@@ -152,13 +173,174 @@ function toJobError(mapped: MappedError): JobError {
   return error;
 }
 
+function buildProvisionalAnalysis(
+  user: User,
+  nowSeconds: number,
+  ageSeconds: number,
+): FullAnalysis {
+  const profile = fitAbilityProfile([], user.rating ?? null, {
+    provisional: true,
+  });
+  const targetRating = Math.min(
+    4000,
+    Math.ceil((profile.priorMean + 100) / 100) * 100,
+  );
+  return {
+    handle: user.handle,
+    generatedAt: new Date(nowSeconds * 1000).toISOString(),
+    cache: {
+      status: "stale",
+      ageSeconds,
+    },
+    user: {
+      handle: user.handle,
+      rating: user.rating ?? null,
+      maxRating: user.maxRating ?? null,
+      rank: user.rank ?? null,
+      maxRank: user.maxRank ?? null,
+      registeredAt:
+        user.registrationTimeSeconds != null
+          ? new Date(user.registrationTimeSeconds * 1000)
+              .toISOString()
+              .slice(0, 10)
+          : null,
+      lastSubmissionAt: null,
+    },
+    coverage: {
+      submissions: 0,
+      counted: 0,
+      unrated: 0,
+      aboveRange: 0,
+      tags: 0,
+      cells: 0,
+      gridCells: 0,
+    },
+    bands: [],
+    diagnosis: {
+      kind: "empty",
+      sentence: profile.sentence,
+      cell: null,
+    },
+    cells: [],
+    grid: [],
+    weak: [],
+    upsolve: [],
+    trend: [],
+    speed: [],
+    profile,
+    prescription: [],
+    plan: { targetRating, weeks: [] },
+    progress: {
+      windowDays: 30,
+      hasPreviousFit: false,
+      previousFitAt: null,
+      moved: [],
+      unchangedCount: 0,
+      summary: "no measurable change",
+      upsolveRate: { solved: 0, total: 0, pct: null },
+    },
+    target: null,
+  };
+}
+
+function assembleFullAnalysis(
+  user: User,
+  submissions: readonly DigestSubmission[],
+  problemset: ProblemsetPayload,
+  contests: readonly Contest[],
+  nowSeconds: number,
+  cacheStatus: "fresh" | "stale",
+  ageSeconds: number,
+  persistFit: boolean,
+): FullAnalysis {
+  const lower = user.handle.toLowerCase();
+  const fitKey = `fit:${lower}`;
+  const prevFitHit = readCache<StoredFit>(fitKey, FIT_HISTORY_TTL_SECONDS);
+
+  const baseline = loadBaseline();
+  const digest = buildDigest(submissions, user.rating ?? null);
+  const core = analyze(digest, user, {
+    contests,
+    baseline,
+    nowSeconds,
+  });
+  const upsolveSummary = buildUpsolve(digest, contests, nowSeconds);
+  const upsolveTotal = upsolveSummary.inContestProblems;
+  const upsolveSolved = Math.max(0, upsolveTotal - upsolveSummary.rows.length);
+
+  const profile = fitAbilityProfile(submissions, user.rating ?? null, {
+    contests,
+  });
+  const prescription = buildPrescription(profile, submissions, problemset);
+  const plan = buildTrainingPlan(profile, submissions, problemset, nowSeconds);
+  const progress = buildProgressReport(profile, submissions, user.rating ?? null, {
+    contests,
+    nowSeconds,
+    hasPreviousFit: prevFitHit != null,
+    previousFitAt: prevFitHit?.payload.generatedAt ?? null,
+    upsolveSolved,
+    upsolveTotal,
+  });
+
+  const generatedAt = new Date(nowSeconds * 1000).toISOString();
+  if (persistFit) {
+    writeCache<StoredFit>(fitKey, {
+      generatedAt,
+      tags: profile.tags.map((t) => ({
+        tag: t.tag,
+        ability: t.ability,
+        interval: t.interval,
+      })),
+    });
+  }
+
+  return {
+    handle: user.handle,
+    generatedAt,
+    cache: {
+      status: cacheStatus,
+      ageSeconds,
+    },
+    user: {
+      handle: user.handle,
+      rating: user.rating ?? null,
+      maxRating: user.maxRating ?? null,
+      rank: user.rank ?? null,
+      maxRank: user.maxRank ?? null,
+      registeredAt:
+        user.registrationTimeSeconds != null
+          ? new Date(user.registrationTimeSeconds * 1000)
+              .toISOString()
+              .slice(0, 10)
+          : null,
+      lastSubmissionAt: digest.coverage.lastSubmissionAt,
+    },
+    coverage: core.coverage,
+    bands: core.bands,
+    diagnosis: core.diagnosis,
+    cells: core.cells,
+    grid: core.grid,
+    weak: core.weak,
+    upsolve: core.upsolve,
+    trend: core.trend,
+    speed: core.speed,
+    profile,
+    prescription,
+    plan,
+    progress,
+    target: null,
+  };
+}
+
 async function runJob(job: JobRecord): Promise<void> {
   job.state = "running";
   job.stage = "submissions";
   job.updatedAt = Date.now();
 
+  let loadedUser: User | null = null;
   try {
     const userRes = await getUser(job.handle);
+    loadedUser = userRes.payload;
     const subsRes = await getSubmissions(job.handle, (count) => {
       job.fetched = count;
       job.updatedAt = Date.now();
@@ -173,22 +355,6 @@ async function runJob(job: JobRecord): Promise<void> {
     job.stage = "tags";
     job.updatedAt = Date.now();
     const nowSeconds = Math.floor(Date.now() / 1000);
-    const baseline = loadBaseline();
-    const digest = buildDigest(subsRes.payload, userRes.payload.rating ?? null);
-    const core = analyze(digest, userRes.payload, {
-      contests: contestsRes.payload,
-      baseline,
-      nowSeconds,
-    });
-
-    job.stage = "picking";
-    job.updatedAt = Date.now();
-    const { next, nextMeta } = buildNextTwenty(
-      digest,
-      userRes.payload,
-      core.diagnosis,
-      problemsetRes.payload,
-    );
 
     const sources = [userRes, subsRes, problemsetRes, contestsRes];
     const staleSources = sources.filter((source) => source.stale);
@@ -198,46 +364,31 @@ async function runJob(job: JobRecord): Promise<void> {
         ? Math.max(...staleSources.map((source) => source.ageSeconds))
         : subsRes.ageSeconds;
 
-    job.result = {
-      handle: userRes.payload.handle,
-      generatedAt: new Date(nowSeconds * 1000).toISOString(),
-      cache: {
-        status: cacheStatus,
-        ageSeconds,
-      },
-      user: {
-        handle: userRes.payload.handle,
-        rating: userRes.payload.rating ?? null,
-        maxRating: userRes.payload.maxRating ?? null,
-        rank: userRes.payload.rank ?? null,
-        maxRank: userRes.payload.maxRank ?? null,
-        registeredAt:
-          userRes.payload.registrationTimeSeconds != null
-            ? new Date(userRes.payload.registrationTimeSeconds * 1000)
-                .toISOString()
-                .slice(0, 10)
-            : null,
-        lastSubmissionAt: digest.coverage.lastSubmissionAt,
-      },
-      coverage: core.coverage,
-      bands: core.bands,
-      diagnosis: core.diagnosis,
-      cells: core.cells,
-      grid: core.grid,
-      weak: core.weak,
-      next,
-      nextMeta,
-      upsolve: core.upsolve,
-      trend: core.trend,
-      speed: core.speed,
-      target: null,
-    };
+    job.stage = "picking";
+    job.updatedAt = Date.now();
+
+    job.result = assembleFullAnalysis(
+      userRes.payload,
+      subsRes.payload,
+      problemsetRes.payload,
+      contestsRes.payload,
+      nowSeconds,
+      cacheStatus,
+      ageSeconds,
+      true,
+    );
     job.state = "done";
   } catch (err) {
-    const mapped = mapAnalysisError(err);
-    job.mappedError = mapped;
-    job.error = toJobError(mapped);
-    job.state = "error";
+    if (loadedUser && !(err instanceof HandleNotFound)) {
+      const nowSeconds = Math.floor(Date.now() / 1000);
+      job.result = buildProvisionalAnalysis(loadedUser, nowSeconds, 0);
+      job.state = "done";
+    } else {
+      const mapped = mapAnalysisError(err);
+      job.mappedError = mapped;
+      job.error = toJobError(mapped);
+      job.state = "error";
+    }
   } finally {
     job.updatedAt = Date.now();
     if (activeByHandle.get(job.handleKey) === job.id) {
@@ -264,54 +415,16 @@ export function getFreshCachedAnalysis(handle: string): FullAnalysis | null {
   }
 
   const nowSeconds = Math.floor(Date.now() / 1000);
-  const baseline = loadBaseline();
-  const digest = buildDigest(subsHit.payload, userHit.payload.rating ?? null);
-  const core = analyze(digest, userHit.payload, {
-    contests: contestsHit.payload,
-    baseline,
-    nowSeconds,
-  });
-  const { next, nextMeta } = buildNextTwenty(
-    digest,
+  return assembleFullAnalysis(
     userHit.payload,
-    core.diagnosis,
+    subsHit.payload,
     psHit.payload,
+    contestsHit.payload,
+    nowSeconds,
+    "fresh",
+    Math.max(0, nowSeconds - subsHit.fetchedAt),
+    false,
   );
-
-  return {
-    handle: userHit.payload.handle,
-    generatedAt: new Date(nowSeconds * 1000).toISOString(),
-    cache: {
-      status: "fresh",
-      ageSeconds: Math.max(0, nowSeconds - subsHit.fetchedAt),
-    },
-    user: {
-      handle: userHit.payload.handle,
-      rating: userHit.payload.rating ?? null,
-      maxRating: userHit.payload.maxRating ?? null,
-      rank: userHit.payload.rank ?? null,
-      maxRank: userHit.payload.maxRank ?? null,
-      registeredAt:
-        userHit.payload.registrationTimeSeconds != null
-          ? new Date(userHit.payload.registrationTimeSeconds * 1000)
-              .toISOString()
-              .slice(0, 10)
-          : null,
-      lastSubmissionAt: digest.coverage.lastSubmissionAt,
-    },
-    coverage: core.coverage,
-    bands: core.bands,
-    diagnosis: core.diagnosis,
-    cells: core.cells,
-    grid: core.grid,
-    weak: core.weak,
-    next,
-    nextMeta,
-    upsolve: core.upsolve,
-    trend: core.trend,
-    speed: core.speed,
-    target: null,
-  };
 }
 
 export function startOrGetJob(handle: string): { jobId: string } {

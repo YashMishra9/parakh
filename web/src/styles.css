@@ -1418,6 +1418,278 @@ input {
   .modal-actions {
     flex-direction: column;
   }
+
+  .profile-row,
+  .compare-col .profile-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "tag est"
+      "track track"
+      "meta meta";
+    gap: 6px 12px;
+  }
+
+  .profile-tag {
+    grid-area: tag;
+  }
+
+  .profile-estimate {
+    grid-area: est;
+  }
+
+  .profile-track {
+    grid-area: track;
+  }
+
+  .profile-meta {
+    grid-area: meta;
+    text-align: left;
+  }
+
+  .gap-row {
+    align-items: flex-start;
+    gap: 12px;
+  }
+}
+
+/* Parakh v2 — Ability Profile & Gap Map */
+.profile-provisional {
+  margin: 16px 0 0;
+  font-family: var(--sans);
+  font-size: 12px;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+}
+
+.profile-list {
+  display: flex;
+  flex-direction: column;
+  margin-top: 40px;
+}
+
+.profile-entry-wrap {
+  display: flex;
+  flex-direction: column;
+}
+
+.profile-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 210px) 132px minmax(120px, 1fr) 124px;
+  align-items: center;
+  gap: 8px 24px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.profile-row.is-low-conf {
+  opacity: 0.62;
+}
+
+.profile-tag {
+  font-family: var(--serif);
+  font-size: 19px;
+  font-weight: 400;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-estimate {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.profile-ability {
+  font-family: var(--serif);
+  font-size: 26px;
+  font-weight: 400;
+  line-height: 1;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.profile-ci {
+  font-family: var(--sans);
+  font-size: 12px;
+  letter-spacing: 0.03em;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.profile-track {
+  position: relative;
+  display: block;
+  height: 16px;
+  width: 100%;
+}
+
+.profile-track::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  background: var(--track);
+  transform: translateY(-50%);
+}
+
+.profile-track-ref {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  width: 1px;
+  background: rgba(127, 217, 198, 0.35);
+}
+
+.profile-track-span {
+  position: absolute;
+  top: 50%;
+  height: 2px;
+  background: var(--accent-dim);
+  transform: translateY(-50%);
+}
+
+.profile-track-mark {
+  position: absolute;
+  top: 50%;
+  width: 2px;
+  height: 10px;
+  background: var(--ink);
+  transform: translate(-50%, -50%);
+}
+
+.profile-meta {
+  font-family: var(--sans);
+  font-size: 12px;
+  letter-spacing: 0.03em;
+  color: var(--dim);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.rating-rule {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 0;
+}
+
+.rating-rule-line {
+  flex: 1;
+  height: 1px;
+  background: var(--accent);
+}
+
+.rating-rule-label {
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.profile-low-group {
+  margin-top: 28px;
+}
+
+.profile-sub-label {
+  margin: 0 0 4px;
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.profile-low-group .profile-list {
+  margin-top: 8px;
+}
+
+.profile-split-note {
+  margin: 24px 0 0;
+  max-width: 680px;
+  font-family: var(--sans);
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.raw-toggle-wrap {
+  margin-top: 24px;
+}
+
+.raw-results-panel {
+  margin-top: 12px;
+}
+
+.raw-results-panel > .block {
+  margin-top: 0;
+}
+
+/* Gap Map */
+.gap-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.gap-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.gap-left {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.gap-tag {
+  font-family: var(--serif);
+  font-size: 20px;
+  font-weight: 400;
+  color: var(--ink);
+}
+
+.gap-mix {
+  font-family: var(--sans);
+  font-size: 12px;
+  letter-spacing: 0.03em;
+  color: var(--dim);
+}
+
+.gap-right {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.gap-val {
+  font-family: var(--serif);
+  font-size: 26px;
+  font-weight: 400;
+  line-height: 1;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.gap-ci {
+  font-family: var(--sans);
+  font-size: 12px;
+  letter-spacing: 0.03em;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
 }
 
 /* Reduced motion */
