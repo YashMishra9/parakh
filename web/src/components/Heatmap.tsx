@@ -12,6 +12,21 @@ function heatClass(ratePct: number): string {
   return "heat-0";
 }
 
+const SHORT_TAG_LABELS: Record<string, string> = {
+  "constructive algorithms": "constructive",
+  "chinese remainder theorem": "CRT",
+  "string suffix structures": "suffix struct.",
+  "divide and conquer": "divide & conq.",
+  "expression parsing": "parsing",
+  "data structures": "data struct.",
+  "dfs and similar": "dfs & similar",
+  "binary search": "binary search",
+};
+
+function displayHeatmapTag(tag: string): string {
+  return SHORT_TAG_LABELS[tag] ?? tag;
+}
+
 function bandShortLabel(key: string): string {
   const parts = key.split("-");
   return parts[0] ?? key;
@@ -149,7 +164,7 @@ export function Heatmap(props: {
           {visibleRows.map((tag, rowIdx) => (
             <div key={tag} className="heatmap-row-group" role="row">
               <div className="heatmap-tag" role="rowheader" title={tag}>
-                {tag}
+                {displayHeatmapTag(tag)}
               </div>
               {props.bands.map((band, colIdx) => {
                 const entry = lookup.get(`${tag}\0${band}`);

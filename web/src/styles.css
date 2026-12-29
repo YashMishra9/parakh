@@ -552,7 +552,7 @@ input {
   text-align: right;
   color: var(--muted);
   display: block;
-  line-height: 19px;
+  line-height: 22px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2110,6 +2110,8 @@ input {
   .btn-text-label,
   .problem-row,
   .problem-name,
+  .rx-name,
+  .plan-name,
   .target-input {
     animation: none !important;
     transition: none !important;
