@@ -49,6 +49,11 @@ export function Prescription(props: {
           ))}
         </ol>
       )}
+      {props.items.length > 0 && props.items.length < 10 && (
+        <p className="list-footnote">
+          Only {props.items.length} of 10 unsolved problems fit the 0.55 to 0.78 window.
+        </p>
+      )}
     </section>
   );
 }

@@ -649,6 +649,19 @@ function collectCandidates(
   return candidates;
 }
 
+function minRatingDistance(
+  rating: number,
+  chosenRatings: readonly number[],
+): number {
+  if (chosenRatings.length === 0) return Infinity;
+  let best = Infinity;
+  for (let i = 0; i < chosenRatings.length; i++) {
+    const d = Math.abs(rating - chosenRatings[i]);
+    if (d < best) best = d;
+  }
+  return best;
+}
+
 export function buildPrescription(
   profile: AbilityProfile,
   submissions: readonly DigestSubmission[],
@@ -673,18 +686,52 @@ export function buildPrescription(
   );
 
   const picked: CandidateEntry[] = [];
+  const usedKeys = new Set<string>();
   const countByTag = new Map<string, number>();
+  const chosenRatings: number[] = [];
+  const chosenByTag = new Map<string, number[]>();
 
-  for (const cand of candidates) {
-    if (picked.length >= PRESCRIPTION_COUNT) {
-      break;
+  while (picked.length < PRESCRIPTION_COUNT) {
+    const eligible = candidates.filter((c) => {
+      if (usedKeys.has(problemKey(c.contestId, c.index))) return false;
+      return (countByTag.get(c.tag) ?? 0) < PRESCRIPTION_MAX_PER_TAG;
+    });
+    if (eligible.length === 0) break;
+
+    const topScore = eligible[0].score;
+    const band = eligible.filter((c) => c.score >= topScore * 0.8);
+    let best = band[0];
+    let bestTagDist = minRatingDistance(
+      best.rating,
+      chosenByTag.get(best.tag) ?? [],
+    );
+    let bestGlobalDist = minRatingDistance(best.rating, chosenRatings);
+
+    for (let i = 1; i < band.length; i++) {
+      const c = band[i];
+      const tagDist = minRatingDistance(c.rating, chosenByTag.get(c.tag) ?? []);
+      const globalDist = minRatingDistance(c.rating, chosenRatings);
+      if (
+        tagDist > bestTagDist ||
+        (tagDist === bestTagDist && globalDist > bestGlobalDist) ||
+        (tagDist === bestTagDist &&
+          globalDist === bestGlobalDist &&
+          (c.score > best.score ||
+            (c.score === best.score && c.solvedCount > best.solvedCount)))
+      ) {
+        best = c;
+        bestTagDist = tagDist;
+        bestGlobalDist = globalDist;
+      }
     }
-    const used = countByTag.get(cand.tag) ?? 0;
-    if (used >= PRESCRIPTION_MAX_PER_TAG) {
-      continue;
-    }
-    picked.push(cand);
-    countByTag.set(cand.tag, used + 1);
+
+    picked.push(best);
+    usedKeys.add(problemKey(best.contestId, best.index));
+    countByTag.set(best.tag, (countByTag.get(best.tag) ?? 0) + 1);
+    chosenRatings.push(best.rating);
+    const list = chosenByTag.get(best.tag) ?? [];
+    list.push(best.rating);
+    chosenByTag.set(best.tag, list);
   }
 
   const abilityByTag = new Map<string, number>();
@@ -696,6 +743,7 @@ export function buildPrescription(
     (a, b) =>
       (abilityByTag.get(a.tag) ?? 0) - (abilityByTag.get(b.tag) ?? 0) ||
       a.tag.localeCompare(b.tag) ||
+      a.rating - b.rating ||
       b.score - a.score,
   );
 
@@ -757,6 +805,7 @@ export function buildTrainingPlan(
     tagEntry: TagAbility,
     count: number,
     targetP: number,
+    weekRatings: number[],
     minP = PRESCRIPTION_MIN_P,
     maxP = PRESCRIPTION_MAX_P,
   ): PlanProblem[] => {
@@ -792,9 +841,55 @@ export function buildTrainingPlan(
           a.index.localeCompare(b.index),
       );
 
+    // Bucket by difficulty rating so we spread picks across distinct ratings.
+    const buckets = new Map<number, typeof matching>();
+    for (const item of matching) {
+      let bucket = buckets.get(item.rating);
+      if (!bucket) {
+        bucket = [];
+        buckets.set(item.rating, bucket);
+      }
+      bucket.push(item);
+    }
+
     const out: PlanProblem[] = [];
-    for (const item of matching.slice(0, count)) {
+    const tagRatings: number[] = [];
+    for (let k = 0; k < count; k++) {
+      let chosenBucket: typeof matching | null = null;
+      let bestTagDist = -1;
+      let bestRatingDist = -1;
+      let bestCandidateDist = Infinity;
+      let bestSolved = -1;
+
+      for (const [rating, bucket] of buckets) {
+        if (bucket.length === 0) continue;
+        const rDist = minRatingDistance(rating, weekRatings);
+        const tDist = minRatingDistance(rating, tagRatings);
+        const head = bucket[0];
+        if (
+          rDist > bestRatingDist ||
+          (rDist === bestRatingDist && tDist > bestTagDist) ||
+          (rDist === bestRatingDist &&
+            tDist === bestTagDist &&
+            head.dist < bestCandidateDist) ||
+          (rDist === bestRatingDist &&
+            tDist === bestTagDist &&
+            head.dist === bestCandidateDist &&
+            head.solvedCount > bestSolved)
+        ) {
+          chosenBucket = bucket;
+          bestRatingDist = rDist;
+          bestTagDist = tDist;
+          bestCandidateDist = head.dist;
+          bestSolved = head.solvedCount;
+        }
+      }
+
+      if (!chosenBucket || chosenBucket.length === 0) break;
+      const item = chosenBucket.shift()!;
       used.add(problemKey(item.contestId, item.index));
+      weekRatings.push(item.rating);
+      tagRatings.push(item.rating);
       const below = profile.priorMean - tagEntry.ability;
       out.push({
         contestId: item.contestId,
@@ -875,35 +970,46 @@ export function buildTrainingPlan(
   const t3 = orderedTags[2];
   const t4 = orderedTags[3];
 
+  const byAscRating = (a: PlanProblem, b: PlanProblem) =>
+    a.rating - b.rating ||
+    a.tag.localeCompare(b.tag) ||
+    a.contestId - b.contestId ||
+    a.index.localeCompare(b.index);
+
+  const w1Ratings: number[] = [];
   const week1Problems: PlanProblem[] = [
-    ...(t1 ? pickForTag(t1, 4, 0.66) : []),
-    ...(t2 ? pickForTag(t2, 4, 0.66) : []),
-  ];
+    ...(t1 ? pickForTag(t1, 4, 0.66, w1Ratings) : []),
+    ...(t2 ? pickForTag(t2, 4, 0.66, w1Ratings) : []),
+  ].sort(byAscRating);
   const week1Checkpoint = pickCheckpoint(orderedTags.slice(0, 2));
 
+  const w2Ratings: number[] = [];
   const week2Problems: PlanProblem[] = [
-    ...(t1 ? pickForTag(t1, 4, 0.64) : []),
-    ...(t2 ? pickForTag(t2, 4, 0.64) : []),
-    ...(t3 ? pickForTag(t3, 1, 0.6, 0.52, 0.72) : []),
-  ];
+    ...(t1 ? pickForTag(t1, 4, 0.64, w2Ratings) : []),
+    ...(t2 ? pickForTag(t2, 4, 0.64, w2Ratings) : []),
+    ...(t3 ? pickForTag(t3, 1, 0.6, w2Ratings, 0.52, 0.72) : []),
+  ].sort(byAscRating);
   const week2Checkpoint = pickCheckpoint(orderedTags.slice(0, 3));
 
+  const w3Ratings: number[] = [];
   const week3Problems: PlanProblem[] = [
-    ...(t3 ? pickForTag(t3, 4, 0.65) : []),
-    ...(t4 ? pickForTag(t4, 4, 0.65) : []),
-  ];
+    ...(t3 ? pickForTag(t3, 4, 0.65, w3Ratings) : []),
+    ...(t4 ? pickForTag(t4, 4, 0.65, w3Ratings) : []),
+  ].sort(byAscRating);
   const week3Checkpoint = pickCheckpoint(orderedTags.slice(2, 4).length > 0 ? orderedTags.slice(2, 4) : orderedTags.slice(0, 2));
 
+  const w4Ratings: number[] = [];
   const week4Problems: PlanProblem[] = [];
   const mixPool = orderedTags.slice(0, 8);
   let idx = 0;
   while (week4Problems.length < 8 && mixPool.length > 0 && idx < 24) {
-    const pick = pickForTag(mixPool[idx % mixPool.length], 1, 0.65, 0.55, 0.75);
+    const pick = pickForTag(mixPool[idx % mixPool.length], 1, 0.65, w4Ratings, 0.55, 0.75);
     if (pick.length > 0) {
       week4Problems.push(pick[0]);
     }
     idx++;
   }
+  week4Problems.sort(byAscRating);
   const week4Checkpoint = pickCheckpoint(orderedTags.slice(0, 4));
 
   const weeks: PlanWeek[] = [

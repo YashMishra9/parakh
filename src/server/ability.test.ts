@@ -238,4 +238,64 @@ describe("Rasch ability model", () => {
   it("computes solveProbability accurately at equal rating", () => {
     expect(solveProbability(2000, 2000)).toBeCloseTo(0.5, 6);
   });
+
+  it("spreads ratings across a week ascending with no adjacent duplicates when a wide pool exists", () => {
+    const subs: DigestSubmission[] = [
+      ...Array.from({ length: 20 }, () => makeSub(1900, ["strings"], "WRONG_ANSWER")),
+      ...Array.from({ length: 20 }, () => makeSub(1900, ["graphs"], "WRONG_ANSWER")),
+    ];
+    const profile = fitAbilityProfile(subs, 2100);
+    // Fitted ability for 20 WA at 1900 (prior 2100) is ~1560; [0.55, 0.78] spans ~1060..1480.
+    const ratings = [1100, 1150, 1200, 1250, 1300, 1350, 1400, 1450];
+    const problems = [
+      ...ratings.map((r, i) => ({
+        contestId: 9500 + i,
+        index: "A",
+        name: `strings ${r}`,
+        rating: r,
+        tags: ["strings"],
+      })),
+      ...ratings.map((r, i) => ({
+        contestId: 9600 + i,
+        index: "B",
+        name: `graphs ${r}`,
+        rating: r,
+        tags: ["graphs"],
+      })),
+      // Extra duplicates at the most central rating to ensure diversity beats arbitrary tie-break
+      ...Array.from({ length: 10 }, (_, i) => ({
+        contestId: 9700 + i,
+        index: "C",
+        name: `strings dup ${i}`,
+        rating: 1300,
+        tags: ["strings"],
+      })),
+    ];
+
+    const problemset: ProblemsetPayload = { problems, problemStatistics: [] };
+    const plan = buildTrainingPlan(profile, subs, problemset, 1_700_000_000);
+    const w1 = plan.weeks[0].problems;
+    expect(w1.length).toBe(8);
+    for (let i = 1; i < w1.length; i++) {
+      expect(w1[i].rating).toBeGreaterThanOrEqual(w1[i - 1].rating);
+      expect(w1[i].rating).not.toBe(w1[i - 1].rating);
+    }
+  });
+
+  it("returns only what the pool supports when fewer than 10 problems fit", () => {
+    const subs: DigestSubmission[] = [
+      ...Array.from({ length: 20 }, () => makeSub(1900, ["strings"], "WRONG_ANSWER")),
+    ];
+    const profile = fitAbilityProfile(subs, 2100);
+    const problemset: ProblemsetPayload = {
+      problems: [
+        { contestId: 9800, index: "A", name: "only 1", rating: 1300, tags: ["strings"] },
+        { contestId: 9801, index: "A", name: "only 2", rating: 1400, tags: ["strings"] },
+        { contestId: 9802, index: "A", name: "too hard", rating: 2600, tags: ["strings"] },
+      ],
+      problemStatistics: [],
+    };
+    const rx = buildPrescription(profile, subs, problemset);
+    expect(rx.length).toBe(2);
+  });
 });
