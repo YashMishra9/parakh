@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { APP_NAME } from "../../src/shared/config.js";
-import { fetchJob, startAnalysis } from "./api.js";
+import { ApiError, fetchJob, startAnalysis } from "./api.js";
 import { AbilityProfile, GapMap } from "./components/AbilityProfile.js";
 import { Heatmap } from "./components/Heatmap.js";
 import { Prescription } from "./components/Prescription.js";
@@ -661,22 +661,34 @@ export function App() {
                 return;
               }
               timers.push(setTimeout(poll, 350));
-            } catch {
-              if (!cancelled && attempt < 4) {
+            } catch (err) {
+              const transient =
+                !(err instanceof ApiError) ||
+                err.status === 502 ||
+                err.status === 503 ||
+                err.status === 504;
+              if (!cancelled && transient && attempt < 15) {
+                const waitMs = Math.min(6000, 3000 + attempt * 500);
                 setWaking(true);
                 setShowLoadingUi(true);
-                timers.push(setTimeout(() => void startWithRetry(attempt + 1), 3000));
+                timers.push(setTimeout(() => void startWithRetry(attempt + 1), waitMs));
               } else if (!cancelled) {
                 setJobError({ handle, error: { code: "FETCH_FAILED", status: 503 } });
               }
             }
           };
           await poll();
-        } catch {
-          if (!cancelled && attempt < 4) {
+        } catch (err) {
+          const transient =
+            !(err instanceof ApiError) ||
+            err.status === 502 ||
+            err.status === 503 ||
+            err.status === 504;
+          if (!cancelled && transient && attempt < 15) {
+            const waitMs = Math.min(6000, 3000 + attempt * 500);
             setWaking(true);
             setShowLoadingUi(true);
-            timers.push(setTimeout(() => void startWithRetry(attempt + 1), 3000));
+            timers.push(setTimeout(() => void startWithRetry(attempt + 1), waitMs));
           } else if (!cancelled) {
             setJobError({ handle, error: { code: "FETCH_FAILED", status: 503 } });
           }

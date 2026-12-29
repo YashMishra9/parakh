@@ -1,5 +1,13 @@
 import type { FullAnalysis, JobSnapshot, TargetPlan } from "./types.js";
 
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number) {
+    super(`HTTP ${status}`);
+    this.status = status;
+  }
+}
+
 export async function startAnalysis(
   handle: string,
 ): Promise<{ jobId: string; result?: FullAnalysis }> {
@@ -9,7 +17,7 @@ export async function startAnalysis(
     body: JSON.stringify({ handle }),
   });
   if (!res.ok) {
-    throw new Error(`HTTP ${res.status}`);
+    throw new ApiError(res.status);
   }
   return (await res.json()) as { jobId: string; result?: FullAnalysis };
 }
@@ -17,7 +25,7 @@ export async function startAnalysis(
 export async function fetchJob(jobId: string): Promise<JobSnapshot> {
   const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`);
   if (!res.ok) {
-    throw new Error(`HTTP ${res.status}`);
+    throw new ApiError(res.status);
   }
   return (await res.json()) as JobSnapshot;
 }

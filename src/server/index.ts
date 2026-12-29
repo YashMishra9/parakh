@@ -33,6 +33,7 @@ function getRequestOrigin(req: Request): string {
 }
 
 app.get("/healthz", (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
   res.json({ ok: true });
 });
 
