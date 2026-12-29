@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Resvg } from "@resvg/resvg-js";
 import satori from "satori";
-import { APP_NAME, MIN_ATTEMPTS } from "../shared/config.js";
+import { APP_NAME } from "../shared/config.js";
 import type { FullAnalysis } from "./jobs.js";
 
 const CARD_CACHE_TTL_MS = 30 * 60 * 1000;
@@ -20,8 +20,6 @@ const TOKENS = {
   glow:
     "radial-gradient(900px 480px at 78% 12%, rgba(127, 217, 198, 0.055), transparent 70%)",
 };
-
-const HEAT_FILL = ["#1B2A27", "#23413A", "#2F5D46", "#7A6A34", "#A34A34"] as const;
 
 interface CachedCard {
   png: Buffer;
@@ -80,14 +78,6 @@ function loadFonts() {
   return cachedFonts;
 }
 
-function heatFill(ratePct: number): string {
-  if (ratePct >= 80) return HEAT_FILL[4];
-  if (ratePct >= 60) return HEAT_FILL[3];
-  if (ratePct >= 40) return HEAT_FILL[2];
-  if (ratePct >= 20) return HEAT_FILL[1];
-  return HEAT_FILL[0];
-}
-
 function formatCardDate(iso: string): string {
   const date = new Date(iso);
   const months = [
@@ -95,14 +85,6 @@ function formatCardDate(iso: string): string {
     "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
   ];
   return `${date.getUTCDate()} ${months[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
-}
-
-function bandEnDash(key: string): string {
-  return key.replace("-", "\u2013");
-}
-
-function bandShortLabel(key: string): string {
-  return key.split("-")[0] ?? key;
 }
 
 function clampSentence(sentence: string, maxChars: number): string {
@@ -128,13 +110,15 @@ function el(
 
 function buildHeadlineNode(
   sentence: string,
-  tag: string | undefined,
+  accentWord: string | undefined,
   fontSize: number,
   width: number,
   maxHeight: number,
 ) {
   const text = clampSentence(sentence, 180);
-  const tagIdx = tag ? text.indexOf(tag) : -1;
+  const tagIdx = accentWord
+    ? text.toLowerCase().indexOf(accentWord.toLowerCase())
+    : -1;
   const wordGap = Math.round(fontSize * 0.25);
 
   const tokens: Array<{ text: string; accent: boolean; trailingPunct?: string }> = [];
@@ -146,15 +130,16 @@ function buildHeadlineNode(
     }
   };
 
-  if (tag && tagIdx !== -1) {
+  if (accentWord && tagIdx !== -1) {
+    const matched = text.slice(tagIdx, tagIdx + accentWord.length);
     const before = text.slice(0, tagIdx);
-    const afterRaw = text.slice(tagIdx + tag.length);
+    const afterRaw = text.slice(tagIdx + accentWord.length);
     const punctMatch = afterRaw.match(/^([,.:;!?]+)/);
     const trailingPunct = punctMatch ? punctMatch[1] : undefined;
     const after = punctMatch ? afterRaw.slice(punctMatch[1].length) : afterRaw;
 
     pushSegment(before, false);
-    const tagParts = tag.split(/\s+/).filter(Boolean);
+    const tagParts = matched.split(/\s+/).filter(Boolean);
     for (let i = 0; i < tagParts.length; i++) {
       tokens.push({
         text: tagParts[i],
@@ -236,68 +221,39 @@ function buildHeadlineNode(
   );
 }
 
+function pctX(value: number, min: number, max: number, width: number): number {
+  if (max <= min) return Math.round(width / 2);
+  const ratio = Math.max(0, Math.min(1, (value - min) / (max - min)));
+  return Math.round(ratio * width);
+}
+
 function buildPortraitNode(data: FullAnalysis, shareLink: string) {
   const ratingText =
     data.user.rating != null
       ? `RATING ${data.user.rating}${data.user.maxRating != null ? ` \u00b7 MAX ${data.user.maxRating}` : ""}`
       : "UNRATED";
 
-  const source =
-    data.grid && data.grid.length > 0
-      ? data.grid
-      : data.cells.map((c) => ({
-          tag: c.tag,
-          band: c.band,
-          attempts: c.attempts,
-          failures: c.failures,
-        }));
+  const solid = data.profile.tags.filter((t) => !t.lowConfidence);
+  const topTags = solid.slice(0, 6);
+  const weakest = solid[0] ?? null;
+  const rx = data.prescription[0] ?? null;
 
-  const tagTotals = new Map<string, number>();
-  const cellMap = new Map<string, { attempts: number; failures: number }>();
-  for (const item of source) {
-    tagTotals.set(item.tag, (tagTotals.get(item.tag) ?? 0) + item.attempts);
-    cellMap.set(`${item.tag}\0${item.band}`, {
-      attempts: item.attempts,
-      failures: item.failures,
-    });
+  let minScale = data.profile.priorMean - 300;
+  let maxScale = data.profile.priorMean + 250;
+  for (const t of topTags) {
+    if (t.low < minScale) minScale = t.low;
+    if (t.high > maxScale) maxScale = t.high;
   }
+  minScale -= 50;
+  maxScale += 50;
 
-  const topTags = [...tagTotals.entries()]
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    .slice(0, 7)
-    .map(([tag]) => tag);
-
-  const selectedBands = data.bands.slice(-9);
-  const weakRows = data.weak.slice(0, 3);
-
-  const tagColWidth = 228;
-  const cellGap = 6;
-  const bandCount = Math.max(1, selectedBands.length);
-  const maxGridWidth = 936 - tagColWidth - 20;
-  const cellW = Math.min(64, Math.floor((maxGridWidth - (bandCount - 1) * cellGap) / bandCount));
-  const cellH = Math.round(cellW * (19 / 26));
-
-  const heatmapRows = topTags.map((tag) => {
-    const label = tag.length > 22 ? `${tag.slice(0, 21)}\u2026` : tag;
-    const squares = selectedBands.map((band) => {
-      const entry = cellMap.get(`${tag}\0${band}`);
-      const attempts = entry?.attempts ?? 0;
-      const failures = entry?.failures ?? 0;
-      const isSolid = attempts >= MIN_ATTEMPTS;
-      const ratePct = attempts > 0 ? Math.round((failures / attempts) * 100) : 0;
-      const fill = isSolid ? heatFill(ratePct) : HEAT_FILL[0];
-      return el(
-        "div",
-        {
-          display: "flex",
-          width: cellW,
-          height: cellH,
-          borderRadius: 2,
-          backgroundColor: fill,
-        },
-        null,
-      );
-    });
+  const trackW = 340;
+  const profileRows = topTags.map((t, idx) => {
+    const startX = pctX(t.low, minScale, maxScale, trackW);
+    const endX = pctX(t.high, minScale, maxScale, trackW);
+    const midX = pctX(t.ability, minScale, maxScale, trackW);
+    const refX = pctX(data.profile.priorMean, minScale, maxScale, trackW);
+    const isLast = idx === topTags.length - 1;
 
     return el(
       "div",
@@ -305,68 +261,10 @@ function buildPortraitNode(data: FullAnalysis, shareLink: string) {
         display: "flex",
         flexDirection: "row",
         alignItems: "center",
-        gap: cellGap,
-      },
-      [
-        el(
-          "div",
-          {
-            display: "flex",
-            justifyContent: "flex-end",
-            width: tagColWidth,
-            paddingRight: 18,
-            color: TOKENS.muted,
-            fontFamily: "Inter",
-            fontWeight: 400,
-            fontSize: 15,
-          },
-          label,
-        ),
-        ...squares,
-      ],
-    );
-  });
-
-  const bandLabelsRow = el(
-    "div",
-    {
-      display: "flex",
-      flexDirection: "row",
-      alignItems: "center",
-      gap: cellGap,
-      marginTop: 8,
-    },
-    [
-      el("div", { display: "flex", width: tagColWidth, paddingRight: 18 }, null),
-      ...selectedBands.map((band) =>
-        el(
-          "div",
-          {
-            display: "flex",
-            width: cellW,
-            justifyContent: "center",
-            fontFamily: "Inter",
-            fontWeight: 400,
-            fontSize: 12,
-            color: TOKENS.dim,
-          },
-          bandShortLabel(band),
-        ),
-      ),
-    ],
-  );
-
-  const weakElements = weakRows.map((row, idx) => {
-    const pct = Math.round(row.rate * 100);
-    const isLast = idx === weakRows.length - 1;
-    return el(
-      "div",
-      {
-        display: "flex",
-        flexDirection: "column",
+        justifyContent: "space-between",
         width: 936,
-        paddingTop: 16,
-        paddingBottom: isLast ? 4 : 16,
+        paddingTop: 18,
+        paddingBottom: 18,
         borderBottom: isLast ? "none" : `1px solid ${TOKENS.rule}`,
       },
       [
@@ -374,56 +272,45 @@ function buildPortraitNode(data: FullAnalysis, shareLink: string) {
           "div",
           {
             display: "flex",
+            width: 260,
+            fontFamily: "Playfair Display",
+            fontWeight: 400,
+            fontSize: 25,
+            color: TOKENS.ink,
+          },
+          t.tag,
+        ),
+        el(
+          "div",
+          {
+            display: "flex",
             flexDirection: "row",
-            justifyContent: "space-between",
-            alignItems: "center",
-            width: 936,
+            alignItems: "baseline",
+            width: 190,
+            gap: 10,
           },
           [
             el(
               "div",
               {
                 display: "flex",
-                flexDirection: "column",
+                fontFamily: "Playfair Display",
+                fontWeight: 400,
+                fontSize: 30,
+                color: TOKENS.ink,
               },
-              [
-                el(
-                  "div",
-                  {
-                    display: "flex",
-                    fontFamily: "Playfair Display",
-                    fontWeight: 400,
-                    fontSize: 28,
-                    color: TOKENS.ink,
-                    lineHeight: 1.2,
-                  },
-                  row.tag,
-                ),
-                el(
-                  "div",
-                  {
-                    display: "flex",
-                    fontFamily: "Inter",
-                    fontWeight: 400,
-                    fontSize: 15,
-                    color: TOKENS.dim,
-                    marginTop: 4,
-                    letterSpacing: "0.03em",
-                  },
-                  `${bandEnDash(row.band)} \u00b7 ${row.attempts} attempts`,
-                ),
-              ],
+              String(t.ability),
             ),
             el(
               "div",
               {
                 display: "flex",
-                fontFamily: "Playfair Display",
+                fontFamily: "Inter",
                 fontWeight: 400,
-                fontSize: 34,
-                color: TOKENS.ink,
+                fontSize: 15,
+                color: TOKENS.dim,
               },
-              `${pct}%`,
+              `\u00b1${t.interval}`,
             ),
           ],
         ),
@@ -431,25 +318,83 @@ function buildPortraitNode(data: FullAnalysis, shareLink: string) {
           "div",
           {
             display: "flex",
-            width: 936,
-            height: 2,
-            backgroundColor: TOKENS.track,
-            marginTop: 12,
+            position: "relative",
+            width: trackW,
+            height: 20,
+            alignItems: "center",
           },
-          el(
-            "div",
-            {
-              display: "flex",
-              width: Math.max(0, Math.min(936, Math.round((pct / 100) * 936))),
-              height: 2,
-              backgroundColor: TOKENS.accentDim,
-            },
-            null,
-          ),
+          [
+            el(
+              "div",
+              {
+                display: "flex",
+                width: trackW,
+                height: 1,
+                backgroundColor: TOKENS.track,
+              },
+              null,
+            ),
+            el(
+              "div",
+              {
+                display: "flex",
+                position: "absolute",
+                left: refX,
+                top: 2,
+                width: 1,
+                height: 16,
+                backgroundColor: "rgba(127, 217, 198, 0.45)",
+              },
+              null,
+            ),
+            el(
+              "div",
+              {
+                display: "flex",
+                position: "absolute",
+                left: startX,
+                top: 9,
+                width: Math.max(4, endX - startX),
+                height: 2,
+                backgroundColor: TOKENS.accentDim,
+              },
+              null,
+            ),
+            el(
+              "div",
+              {
+                display: "flex",
+                position: "absolute",
+                left: midX - 1,
+                top: 5,
+                width: 2,
+                height: 10,
+                backgroundColor: TOKENS.ink,
+              },
+              null,
+            ),
+          ],
+        ),
+        el(
+          "div",
+          {
+            display: "flex",
+            width: 110,
+            justifyContent: "flex-end",
+            fontFamily: "Inter",
+            fontWeight: 400,
+            fontSize: 14,
+            color: TOKENS.dim,
+          },
+          `${t.attempts} tries`,
         ),
       ],
     );
   });
+
+  const gapText = weakest
+    ? `${weakest.gap > 0 ? "+" : ""}${weakest.gap}`
+    : "\u2014";
 
   return el(
     "div",
@@ -545,7 +490,7 @@ function buildPortraitNode(data: FullAnalysis, shareLink: string) {
                   ),
                 ],
               ),
-              // Diagnosis
+              // Profile sentence
               el(
                 "div",
                 {
@@ -558,76 +503,237 @@ function buildPortraitNode(data: FullAnalysis, shareLink: string) {
                   marginTop: 52,
                   marginBottom: 18,
                 },
-                "THE DIAGNOSIS",
+                "ABILITY PROFILE",
               ),
               buildHeadlineNode(
-                data.diagnosis.sentence,
-                data.diagnosis.cell?.tag,
-                50,
+                data.profile.sentence,
+                weakest?.tag,
+                46,
                 936,
-                220,
+                210,
               ),
-              // Top rule before analysis
-              el(
-                "div",
-                {
-                  display: "flex",
-                  width: 936,
-                  height: 1,
-                  backgroundColor: TOKENS.rule,
-                  marginTop: 48,
-                  marginBottom: 32,
-                },
-                null,
-              ),
-              // Heatmap
-              el(
-                "div",
-                {
-                  display: "flex",
-                  fontFamily: "Inter",
-                  fontWeight: 500,
-                  fontSize: 13,
-                  letterSpacing: "0.22em",
-                  color: TOKENS.dim,
-                  marginBottom: 20,
-                },
-                "WHERE YOU LOSE",
-              ),
+              // Ranked ability rows
               el(
                 "div",
                 {
                   display: "flex",
                   flexDirection: "column",
-                  gap: cellGap,
                   width: 936,
-                },
-                [...heatmapRows, bandLabelsRow],
-              ),
-              // Weak spots
-              el(
-                "div",
-                {
-                  display: "flex",
-                  fontFamily: "Inter",
-                  fontWeight: 500,
-                  fontSize: 13,
-                  letterSpacing: "0.22em",
-                  color: TOKENS.dim,
                   marginTop: 44,
-                  marginBottom: 8,
+                  borderTop: `1px solid ${TOKENS.rule}`,
                 },
-                "WEAK SPOTS",
+                profileRows,
               ),
+              // Rating line callout
               el(
                 "div",
                 {
                   display: "flex",
-                  flexDirection: "column",
+                  flexDirection: "row",
+                  alignItems: "center",
                   width: 936,
+                  gap: 16,
+                  marginTop: 8,
                 },
-                weakElements,
+                [
+                  el(
+                    "div",
+                    {
+                      display: "flex",
+                      flex: 1,
+                      height: 1,
+                      backgroundColor: TOKENS.accent,
+                    },
+                    null,
+                  ),
+                  el(
+                    "div",
+                    {
+                      display: "flex",
+                      fontFamily: "Inter",
+                      fontWeight: 500,
+                      fontSize: 12,
+                      letterSpacing: "0.22em",
+                      color: TOKENS.accent,
+                    },
+                    `CONTEST RATING ${data.profile.priorMean}`,
+                  ),
+                ],
               ),
+              // Biggest gap
+              ...(weakest
+                ? [
+                    el(
+                      "div",
+                      {
+                        display: "flex",
+                        flexDirection: "row",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        width: 936,
+                        marginTop: 48,
+                        paddingTop: 28,
+                        borderTop: `1px solid ${TOKENS.rule}`,
+                      },
+                      [
+                        el(
+                          "div",
+                          {
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: 8,
+                            width: 680,
+                          },
+                          [
+                            el(
+                              "div",
+                              {
+                                display: "flex",
+                                fontFamily: "Inter",
+                                fontWeight: 500,
+                                fontSize: 13,
+                                letterSpacing: "0.22em",
+                                color: TOKENS.dim,
+                              },
+                              "BIGGEST GAP",
+                            ),
+                            el(
+                              "div",
+                              {
+                                display: "flex",
+                                fontFamily: "Playfair Display",
+                                fontWeight: 400,
+                                fontSize: 32,
+                                color: TOKENS.ink,
+                              },
+                              weakest.tag,
+                            ),
+                            el(
+                              "div",
+                              {
+                                display: "flex",
+                                fontFamily: "Inter",
+                                fontWeight: 400,
+                                fontSize: 15,
+                                color: TOKENS.muted,
+                              },
+                              weakest.verdictMix.label,
+                            ),
+                          ],
+                        ),
+                        el(
+                          "div",
+                          {
+                            display: "flex",
+                            flexDirection: "row",
+                            alignItems: "baseline",
+                            gap: 10,
+                          },
+                          [
+                            el(
+                              "div",
+                              {
+                                display: "flex",
+                                fontFamily: "Playfair Display",
+                                fontWeight: 400,
+                                fontSize: 42,
+                                color: TOKENS.ink,
+                              },
+                              gapText,
+                            ),
+                            el(
+                              "div",
+                              {
+                                display: "flex",
+                                fontFamily: "Inter",
+                                fontWeight: 400,
+                                fontSize: 16,
+                                color: TOKENS.dim,
+                              },
+                              `\u00b1${weakest.interval}`,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ]
+                : []),
+              // One-line prescription
+              ...(rx
+                ? [
+                    el(
+                      "div",
+                      {
+                        display: "flex",
+                        flexDirection: "column",
+                        width: 936,
+                        marginTop: 40,
+                        paddingTop: 28,
+                        borderTop: `1px solid ${TOKENS.rule}`,
+                        gap: 10,
+                      },
+                      [
+                        el(
+                          "div",
+                          {
+                            display: "flex",
+                            fontFamily: "Inter",
+                            fontWeight: 500,
+                            fontSize: 13,
+                            letterSpacing: "0.22em",
+                            color: TOKENS.dim,
+                          },
+                          "NEXT PRESCRIBED PROBLEM",
+                        ),
+                        el(
+                          "div",
+                          {
+                            display: "flex",
+                            flexDirection: "row",
+                            justifyContent: "space-between",
+                            alignItems: "baseline",
+                            width: 936,
+                          },
+                          [
+                            el(
+                              "div",
+                              {
+                                display: "flex",
+                                fontFamily: "Playfair Display",
+                                fontWeight: 400,
+                                fontSize: 28,
+                                color: TOKENS.ink,
+                              },
+                              `${rx.index}. ${rx.name}`,
+                            ),
+                            el(
+                              "div",
+                              {
+                                display: "flex",
+                                fontFamily: "Playfair Display",
+                                fontWeight: 400,
+                                fontSize: 28,
+                                color: TOKENS.accent,
+                              },
+                              String(rx.rating),
+                            ),
+                          ],
+                        ),
+                        el(
+                          "div",
+                          {
+                            display: "flex",
+                            fontFamily: "Inter",
+                            fontWeight: 400,
+                            fontSize: 16,
+                            color: TOKENS.muted,
+                          },
+                          rx.reason,
+                        ),
+                      ],
+                    ),
+                  ]
+                : []),
             ],
           ),
           // Footer
@@ -680,6 +786,7 @@ function buildOgNode(data: FullAnalysis, shareLink: string) {
     data.user.rating != null
       ? `RATING ${data.user.rating}${data.user.maxRating != null ? ` \u00b7 MAX ${data.user.maxRating}` : ""}`
       : "UNRATED";
+  const weakest = data.profile.tags.find((t) => !t.lowConfidence) ?? null;
 
   return el(
     "div",
@@ -786,12 +893,12 @@ function buildOgNode(data: FullAnalysis, shareLink: string) {
                   marginTop: 64,
                   marginBottom: 18,
                 },
-                "THE DIAGNOSIS",
+                "ABILITY PROFILE",
               ),
               buildHeadlineNode(
-                data.diagnosis.sentence,
-                data.diagnosis.cell?.tag,
-                48,
+                data.profile.sentence,
+                weakest?.tag,
+                46,
                 1072,
                 200,
               ),

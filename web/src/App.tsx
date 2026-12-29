@@ -4,6 +4,7 @@ import { fetchJob, startAnalysis } from "./api.js";
 import { AbilityProfile, GapMap } from "./components/AbilityProfile.js";
 import { Heatmap } from "./components/Heatmap.js";
 import { Prescription } from "./components/Prescription.js";
+import { ProgressView } from "./components/ProgressView.js";
 import { ShareCardModal } from "./components/ShareCardModal.js";
 import { TargetPlanner } from "./components/TargetPlanner.js";
 import { TrainingPlan } from "./components/TrainingPlan.js";
@@ -370,6 +371,7 @@ function DiagnosisBlocks(props: {
         plan={data.plan}
         provisional={data.profile.provisional}
       />
+      <ProgressView progress={data.progress} />
     </>
   );
 }
@@ -399,11 +401,11 @@ function ResultView(props: {
         <div className="footer-links">
           <a href="#profile">Profile</a>
           <span aria-hidden="true">&middot;</span>
-          <a href="#gap-map">Gap map</a>
-          <span aria-hidden="true">&middot;</span>
           <a href="#prescription">Prescription</a>
           <span aria-hidden="true">&middot;</span>
           <a href="#plan">Plan</a>
+          <span aria-hidden="true">&middot;</span>
+          <a href="#progress">Progress</a>
         </div>
         <button
           type="button"
