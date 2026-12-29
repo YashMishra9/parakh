@@ -6,6 +6,7 @@ import { Heatmap } from "./components/Heatmap.js";
 import { Prescription } from "./components/Prescription.js";
 import { ShareCardModal } from "./components/ShareCardModal.js";
 import { TargetPlanner } from "./components/TargetPlanner.js";
+import { TrainingPlan } from "./components/TrainingPlan.js";
 import {
   NO_CONTESTS_FIXTURE,
   POPULATED_FIXTURE,
@@ -364,6 +365,11 @@ function DiagnosisBlocks(props: {
         items={data.prescription}
         provisional={data.profile.provisional}
       />
+      <TrainingPlan
+        handle={data.user.handle}
+        plan={data.plan}
+        provisional={data.profile.provisional}
+      />
     </>
   );
 }
@@ -396,6 +402,8 @@ function ResultView(props: {
           <a href="#gap-map">Gap map</a>
           <span aria-hidden="true">&middot;</span>
           <a href="#prescription">Prescription</a>
+          <span aria-hidden="true">&middot;</span>
+          <a href="#plan">Plan</a>
         </div>
         <button
           type="button"
