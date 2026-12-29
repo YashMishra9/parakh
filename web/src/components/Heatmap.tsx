@@ -79,7 +79,7 @@ export function Heatmap(props: {
   return (
     <section className="block" id="heatmap">
       <div className="block-header">
-        <h2 className="block-title">Where you lose</h2>
+        <h2 className="block-title">Raw results</h2>
       </div>
 
       <div

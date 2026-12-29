@@ -172,10 +172,10 @@ function Landing(props: {
       </header>
       <main className="landing-core">
         <h1 className="landing-heading">
-          Find out what you actually <em>fail</em> at.
+          Know your real rating in every <em>tag</em>.
         </h1>
         <p className="landing-sub">
-          A Codeforces handle in. The tags and the ratings where you lose, and twenty problems to fix it.
+          One Codeforces handle in. An estimated ability rating per tag, ten prescribed problems, and a four-week plan built from them.
         </p>
         <form className="landing-form" onSubmit={handleSubmit}>
           <input
@@ -298,7 +298,7 @@ function ErrorView(props: {
           <>
             <h1 className="state-heading">Codeforces did not answer.</h1>
             <p className="state-body">
-              Nothing was computed from a partial history, because a partial history gives a wrong diagnosis.
+              Nothing was computed from a partial history, because a partial history produces a wrong profile.
             </p>
             <RetryButton initialSeconds={30} onRetry={props.onRetry} />
           </>
@@ -325,7 +325,7 @@ function ErrorView(props: {
   );
 }
 
-function DiagnosisBlocks(props: {
+function ProfileBlocks(props: {
   data: FullAnalysis;
   onRefresh: () => void;
   showBanners?: boolean;
@@ -396,7 +396,7 @@ function ResultView(props: {
         onRefresh={props.onRefresh}
         onShareCard={() => setCardOpen(true)}
       />
-      <DiagnosisBlocks data={data} onRefresh={props.onRefresh} />
+      <ProfileBlocks data={data} onRefresh={props.onRefresh} />
       <footer className="page-footer">
         <div className="footer-links">
           <a href="#profile">Profile</a>
@@ -446,8 +446,8 @@ function TargetStatesView(props: { onHome: () => void; onRefresh: () => void }) 
         onRefresh={props.onRefresh}
       />
       <section className="block block-first diagnosis-block">
-        <h2 className="block-title">The diagnosis</h2>
-        <p className="diagnosis-sentence">{POPULATED_FIXTURE.diagnosis.sentence}</p>
+        <h2 className="block-title">The profile</h2>
+        <p className="diagnosis-sentence">{POPULATED_FIXTURE.profile.sentence}</p>
       </section>
       <section className="block" id="target">
         <div className="block-header">
@@ -519,7 +519,7 @@ function CompareView(props: {
                   card
                 </button>
               </div>
-              <DiagnosisBlocks data={item} onRefresh={props.onRefresh} />
+              <ProfileBlocks data={item} onRefresh={props.onRefresh} />
             </div>
           );
         })}

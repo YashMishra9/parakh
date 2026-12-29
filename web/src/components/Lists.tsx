@@ -47,7 +47,7 @@ export function WeakSpots(props: {
   return (
     <section className="block" id="weak-spots">
       <div className="block-header">
-        <h2 className="block-title">Weak spots (raw)</h2>
+        <h2 className="block-title">Raw cell rates</h2>
         <div className="export-actions">
           {props.canExportPng !== false && (
             <a

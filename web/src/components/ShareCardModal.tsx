@@ -38,7 +38,7 @@ export function ShareCardModal(props: {
           Share card
         </h2>
         <p className="modal-sub">
-          1080 x 1350. Your diagnosis, your three worst cells, and nothing else.
+          1080 x 1350. Your ability profile, your biggest gap, and your next prescribed problem.
         </p>
 
         <div className="modal-preview-wrap">
@@ -51,7 +51,7 @@ export function ShareCardModal(props: {
 
         {disabled && (
           <p className="modal-disabled-note">
-            There is no diagnosis to put on a card yet.
+            There is not enough data to build a profile card yet.
           </p>
         )}
 

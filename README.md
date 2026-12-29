@@ -1,78 +1,66 @@
 # Parakh
 
-A Codeforces weakness analyzer. One handle in, one diagnosis out, twenty problems to fix it.
+A Codeforces ability model and training system. One handle in, an estimated ability rating per tag out, ten prescribed problems, and a four-week training plan.
 
-Parakh reads every submission a Codeforces handle has ever made and answers one question: which problem tags do you fail at, at which ratings, and what should you solve next. It says the answer in one sentence, shows the evidence as a heatmap of tags against rating bands, ranks the weak spots, and hands back twenty problems the player has never touched. Around that core sit the upsolve queue, the trend, the speed comparison and a target planner. No accounts, no leaderboard, no users table: the only thing stored is a cache of public data.
+Parakh reads every submission a Codeforces handle has ever made and fits a one-parameter logistic (Rasch) model per tag, regularised toward your contest rating. Instead of raw error counts, every tag gets an ability rating on the Codeforces scale with a 95% credible interval. From that vector come the gap map (with verdict mix), a ten-problem prescription inside the 0.55–0.78 solve-probability window, a four-week plan with checkpoints and local ticks, and a 30-day progress report with upsolve rate. The raw tag-by-band heatmap remains one click down under "raw results". No accounts, no leaderboard, no users table: the only stored state is a cache of public Codeforces data.
 
-**Status:** specification only. No code ships with it yet; the build order and the sixteen paste-ready blocks are in the docs below.
+**Live:** [https://parakh-ffmq.onrender.com/](https://parakh-ffmq.onrender.com/) (Render free web service).
 
-**Live:** not deployed yet. When it is, the URL goes here (see [docs/13-build-order.md](docs/13-build-order.md), Block 16).
+## What it does
+
+- **The profile:** Tags ranked ascending by Rasch ability rating with 95% interval bars and an accent horizontal rule at your contest rating. Tags under 5 attempts share the global prior and are marked low confidence.
+- **Contest vs practice split:** Reports when contest and practice histories imply abilities more than 100 points apart.
+- **The gap map:** Tags ranked by `ability - rating` with WA/TLE/MLE/RE verdict mix.
+- **The prescription:** Up to ten unsolved problems in `[0.55, 0.78]` solve probability, capped at 3 per tag, excluding tags with median solve time under 15 minutes, spread across difficulty.
+- **The plan:** Four weeks with calendar dates, ascending difficulty per week, three target-rating checkpoints each week, and `localStorage` ticks.
+- **Progress:** Re-fits on submissions up to 30 days ago and prints only tags that moved beyond their interval width, plus upsolve rate.
+- **Proof cards:** `satori` + `@resvg/resvg-js` PNGs at `1080×1350` (portrait) and `1200×630` (OG link preview).
 
 ## What it does not do
 
 | Not this | Because |
 | --- | --- |
-| A rating graph | Codeforces already draws that, better, on the profile page. A second one adds nothing. |
-| A dashboard | No KPI tiles, no donut charts, no "insights" carousel. One page, read top to bottom. |
-| A leaderboard or a profile site | No accounts, no users table, no sharing feed. The only stored thing is a cache of public data. |
-| A coach | It does not plan your week, send reminders or track streaks. It says what is broken and what to solve next, then stops. |
-| A CodeChef tool | CodeChef has no public API and a scraper breaks inside a month. Codeforces only, and the empty state says so if someone types a CodeChef handle. |
-| A correctness oracle | Every number is derived from public data with a stated rule. Where the rule is a judgement call, the page says which rule it used. |
+| A rating graph | Codeforces already draws that on the profile page. |
+| A dashboard | No KPI tiles, no donut charts, no shadows or cards. One editorial page read top to bottom. |
+| A leaderboard or accounts site | No users table, no logins, no social feed. Plan ticks stay in `localStorage`. |
+| A CodeChef tool | Codeforces public API only. |
 
 ## Stack
 
 | Piece | Choice | Why this one |
 | --- | --- | --- |
-| Server | Node 20, Express, TypeScript | One long-running process. The rate limit and the cache both need process memory that survives between requests, and a serverless function does not have it. |
-| Front end | React 18 + Vite, plain CSS | No component library, no Tailwind. The design is 300 lines of CSS and a UI kit would fight it. |
-| Cache | SQLite file, better-sqlite3 | Survives a restart, no account to create, no extra service. It stores a parsed digest, not raw JSON. |
-| Card image | satori + @resvg/resvg-js | Draws the share card as HTML-like markup and rasterises it. No headless browser on the server. |
-| Host | Fly.io, one small machine, one volume | Always-on process with a disk. Render's free web service also works if Fly asks for a card. |
+| Server | Node 20, Express, TypeScript | Single long-running process for the 2.1s Codeforces rate-limit queue and SQLite cache. |
+| Front end | React 18 + Vite, plain CSS | No UI kit, no Tailwind. Reverie editorial palette (`#0A0A0C`, `#F4F1EA`, `#7FD9C6`, `Playfair Display` + `Inter`). |
+| Model | Plain TypeScript Rasch fit | MAP Newton-Raphson with Gaussian prior (`sd = 200`), Fisher-information 95% intervals, `< 50 ms` on 5,000+ submissions. |
+| Cache | SQLite (`better-sqlite3`) | Gzipped parsed digests with fallback to a writable temp directory on ephemeral hosts. |
+| Card image | `satori` + `@resvg/resvg-js` | Renders portrait (`1080×1350`) and OG (`1200×630`) PNGs without a headless browser. |
 
 ## How to run it
 
-Once the code exists, from the repo root:
+From the repo root (`parakh/`):
 
 ```bash
 npm install
-npm run dev                        # vite on :5173, the API server on :3000
+npm run dev                        # Vite on :5173, API server on :3000
 curl localhost:3000/healthz        # {"ok":true}
 
-npm run digest -- Fefer_Ivan       # fetch, paginate, cache, print the counts
-npm run analyze -- Fefer_Ivan      # print the diagnosis sentence and the weak list
-npm run baseline                   # weekly job, writes data/baseline.json
+npm run digest -- Fefer_Ivan       # fetch, paginate, cache, print counts
+npm run analyze -- Fefer_Ivan      # run CLI analysis
+npm run baseline                   # rebuild data/baseline.json
 npm test                           # vitest
+npm run build && npm start         # production build & serve
 ```
 
-Production: `npm run build && npm start`, the server on port 8080, with a volume mounted at `/data` so `cache.db` survives a restart. The full deploy step is Block 16 in [docs/14-blocks.md](docs/14-blocks.md).
+## Keeping the free Render instance warm
 
-## Docs
+Render's free tier sleeps after inactivity and can take 1–2.5 minutes to cold-start (occasionally returning a transient `502` from the proxy while booting). The API exposes a cheap health endpoint:
 
-| File | What it covers |
-| --- | --- |
-| [docs/01-product.md](docs/01-product.md) | What it is, the single job, what it refuses to be, the name, who it is for |
-| [docs/02-page.md](docs/02-page.md) | The page top to bottom: the wireframe, why each block sits where it does, width, phones |
-| [docs/03-data.md](docs/03-data.md) | The five endpoints, pagination, the rate limit and the queue, the cache, the digest, failure handling |
-| [docs/04-analysis.md](docs/04-analysis.md) | Failure, attempts, tags, bands, the minimum sample, the ranking, the diagnosis sentence, the worked example |
-| [docs/05-next-twenty.md](docs/05-next-twenty.md) | How the twenty problems are chosen, the widening ladder, the order |
-| [docs/06-upsolve.md](docs/06-upsolve.md) | What counts as a contest failure, and what counts as solved since |
-| [docs/07-trend.md](docs/07-trend.md) | The two windows, the delta, the chips |
-| [docs/08-speed.md](docs/08-speed.md) | What time-to-solve measures, the field baseline, the slow rule |
-| [docs/09-target-planner.md](docs/09-target-planner.md) | The arithmetic behind "these two tags are costing you" |
-| [docs/10-states.md](docs/10-states.md) | Eleven states, with the exact words on the page |
-| [docs/11-share-card.md](docs/11-share-card.md) | 1080 x 1350, what is on it, how it is drawn |
-| [docs/12-visual.md](docs/12-visual.md) | Palette, type, spacing, the heatmap scale, what is banned |
-| [docs/13-build-order.md](docs/13-build-order.md) | Seven phases, each with an acceptance check, and the acceptance run |
-| [docs/14-blocks.md](docs/14-blocks.md) | The sixteen self-contained prompts, one at a time |
-| [docs/15-api-facts.md](docs/15-api-facts.md) | The verified API facts every rule above rests on |
-| [DECISIONS.md](DECISIONS.md) | The three deliberate deviations, and every decision the brief left open |
+```text
+GET https://parakh-ffmq.onrender.com/healthz   ->   {"ok":true}
+```
 
-## How to use these docs
+Point any free external uptime pinger (e.g. UptimeRobot or cron-job.org) at `/healthz` every 10–14 minutes to keep the process warm. Note that on Render's free tier, the filesystem is ephemeral, so restarting the instance clears `cache.db` (it rebuilds automatically on demand) and Render monthly free instance hours still apply.
 
-| If you are | Read |
-| --- | --- |
-| About to paste blocks into the coding agent | [01-product](docs/01-product.md) and [13-build-order](docs/13-build-order.md), then go straight to [14-blocks](docs/14-blocks.md). The blocks carry their own context. |
-| Reviewing whether the thing is right | [02-page](docs/02-page.md), [04-analysis](docs/04-analysis.md) and [10-states](docs/10-states.md). The layout, the arithmetic and the exact words are the whole design. |
-| Changing something | [DECISIONS.md](DECISIONS.md) lists every decision the brief left open and the three places this spec deliberately disagrees with it. |
+## Original v1 specification archive
 
-Built from the public Codeforces API documentation and live calls made on 26 December 2026. The worked example in [docs/04-analysis.md](docs/04-analysis.md#49-the-worked-example-with-real-numbers) is real output from that day, not a mock-up.
+The files under `docs/` and `DECISIONS.md` document the original v1 build history (`01-product.md` through `15-api-facts.md`). The current implementation follows the v2 Rasch ability model and Reverie visual spec.
