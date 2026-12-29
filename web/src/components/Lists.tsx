@@ -47,25 +47,20 @@ export function WeakSpots(props: {
   return (
     <section className="block" id="weak-spots">
       <div className="block-header">
-        <div>
-          <h2 className="block-title">Weak spots</h2>
-          <p className="block-note next-sub">
-            ranked by failure rate. Bands at or below your rating decide the diagnosis; the rest is context.
-          </p>
-        </div>
+        <h2 className="block-title">Weak spots</h2>
         <div className="export-actions">
           {props.canExportPng !== false && (
             <a
               href={`/api/card/${encodeURIComponent(props.handle)}.png`}
               download={`${props.handle}-parakh.png`}
-              className="btn btn-compact export-link"
+              className="btn-text-label"
             >
               Export PNG
             </a>
           )}
           <button
             type="button"
-            className="btn btn-compact"
+            className="btn-text-label"
             onClick={() => downloadWeakSpotsCsv(props.handle, props.weak)}
           >
             Export CSV
@@ -77,29 +72,21 @@ export function WeakSpots(props: {
         {props.weak.map((row) => {
           const pct = Math.round(row.rate * 100);
           return (
-            <div key={`${row.tag}-${row.band}`} className="weak-row">
-              <span className="weak-rank mono">{row.rank}</span>
-              <span className="weak-tag mono" title={row.tag}>
+            <div key={`${row.tag}-${row.band}`} className="w">
+              <span className="wn" title={row.tag}>
                 {row.tag}
               </span>
-              <span className={`weak-band mono${row.eligible ? "" : " is-dim"}`}>
-                {bandEnDash(row.band)}
-              </span>
-              <span className="weak-count mono">{row.attempts}</span>
-              <span className="weak-count mono">{row.failures}</span>
-              <span className="weak-rate mono">
-                <span className="weak-rate-num">{pct}%</span>
-                <span className="weak-thin-slot">
-                  {row.thin && <span className="thin-badge">thin</span>}
+              <span className="wb">
+                <span className={row.eligible ? undefined : "is-dim"}>
+                  {bandEnDash(row.band)}
                 </span>
+                {` \u00b7 ${row.attempts} attempts \u00b7 ${formatExcessPp(row.excess)}`}
+                {row.thin ? " \u00b7 thin" : ""}
               </span>
-              <span className="weak-bar-track" aria-hidden="true">
-                <span
-                  className="weak-bar-fill"
-                  style={{ width: `${Math.max(0, Math.min(100, row.rate * 100))}%` }}
-                />
+              <span className="wv">{pct}%</span>
+              <span className="wbar" aria-hidden="true">
+                <i style={{ width: `${Math.max(0, Math.min(100, row.rate * 100))}%` }} />
               </span>
-              <span className="weak-excess mono">{formatExcessPp(row.excess)}</span>
             </div>
           );
         })}

@@ -74,19 +74,12 @@ export function Heatmap(props: {
 
   const visibleRows = expanded ? rows : rows.slice(0, INITIAL_ROWS);
   const hiddenCount = rows.length - INITIAL_ROWS;
-
-  const gridTemplate = `var(--tag-col-width, 180px) repeat(${props.bands.length}, 72px)`;
+  const gridTemplate = `auto repeat(${props.bands.length}, 26px)`;
 
   return (
     <section className="block" id="heatmap">
       <div className="block-header">
         <h2 className="block-title">Where you lose</h2>
-        <div className="heatmap-legend">
-          <span className="mono">
-            0% <span className="legend-steps" aria-hidden="true">&#x2581;&#x2582;&#x2583;&#x2584;&#x2585;</span> 100%
-          </span>
-          <span className="legend-hollow">hollow = under 5 attempts</span>
-        </div>
       </div>
 
       <div
@@ -95,16 +88,9 @@ export function Heatmap(props: {
         onMouseLeave={() => setTooltip(null)}
       >
         <div className="heatmap-grid" style={{ gridTemplateColumns: gridTemplate }}>
-          <div className="heatmap-corner" />
-          {props.bands.map((band) => (
-            <div key={band} className="heatmap-col-head mono" title={bandEnDash(band)}>
-              {bandShortLabel(band)}
-            </div>
-          ))}
-
           {visibleRows.map((tag) => (
             <div key={tag} className="heatmap-row-group">
-              <div className="heatmap-tag mono" title={tag}>
+              <div className="heatmap-tag" title={tag}>
                 {tag}
               </div>
               {props.bands.map((band) => {
@@ -117,7 +103,7 @@ export function Heatmap(props: {
                 return (
                   <div
                     key={band}
-                    className={`heatmap-cell mono ${isSolid ? heatClass(ratePct) : "heat-hollow"}`}
+                    className={`heatmap-cell ${isSolid ? heatClass(ratePct) : "heat-hollow"}`}
                     data-grid-cell={attempts > 0 ? "true" : undefined}
                     data-tag={tag}
                     data-band={band}
@@ -136,15 +122,20 @@ export function Heatmap(props: {
                         attempts,
                         failures,
                         ratePct,
-                        x: Math.min(rect.left + rect.width / 2, window.innerWidth - 116),
+                        x: Math.min(rect.left + rect.width / 2, window.innerWidth - 110),
                         y: rect.top - 8,
                       });
                     }}
-                  >
-                    {isSolid ? ratePct : "\u00b7"}
-                  </div>
+                  />
                 );
               })}
+            </div>
+          ))}
+
+          <div className="heatmap-corner" />
+          {props.bands.map((band) => (
+            <div key={band} className="heatmap-col-head" title={bandEnDash(band)}>
+              {bandShortLabel(band)}
             </div>
           ))}
         </div>
@@ -154,10 +145,10 @@ export function Heatmap(props: {
         <div className="heatmap-toggle-wrap">
           <button
             type="button"
-            className="btn-link mono heatmap-toggle"
+            className="btn-link heatmap-toggle"
             onClick={() => setExpanded((prev) => !prev)}
           >
-            {expanded ? `show fewer` : `show all ${rows.length}`}
+            {expanded ? "show fewer" : `show all ${rows.length}`}
           </button>
         </div>
       )}
@@ -166,17 +157,17 @@ export function Heatmap(props: {
         <div
           className="heatmap-tooltip"
           style={{
-            left: `${Math.max(116, tooltip.x)}px`,
+            left: `${Math.max(100, tooltip.x)}px`,
             top: `${Math.max(8, tooltip.y)}px`,
           }}
           role="tooltip"
         >
-          <div className="tooltip-tag mono">{tooltip.tag}</div>
-          <div className="tooltip-row mono">
+          <div className="tooltip-tag">{tooltip.tag}</div>
+          <div className="tooltip-row">
             <span>{bandEnDash(tooltip.band)}</span>
             <span>{tooltip.ratePct}%</span>
           </div>
-          <div className="tooltip-sub mono">
+          <div className="tooltip-sub">
             {tooltip.failures} of {tooltip.attempts} failed
           </div>
         </div>

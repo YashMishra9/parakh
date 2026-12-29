@@ -1,40 +1,21 @@
 :root {
-  --bg: #0b0c0e;
-  --panel: #101216;
-  --raised: #14171a;
-  --line: #1f2328;
-  --text: #e6e8ea;
-  --muted: #8a9199;
-  --dim: #5c636b;
-  --accent: #c2410c;
-  --good: #5fbf8a;
-  --bad: #d4574a;
+  --bg: #0a0a0c;
+  --ink: #f4f1ea;
+  --muted: #8c8c95;
+  --dim: #5c5c66;
+  --accent: #7fd9c6;
+  --accent-dim: #2e7d6f;
+  --rule: rgba(244, 241, 234, 0.13);
+  --rule-input: rgba(244, 241, 234, 0.35);
+  --track: rgba(244, 241, 234, 0.1);
+  --glow: rgba(127, 217, 198, 0.055);
+  --backdrop: rgba(10, 10, 12, 0.88);
+  --serif: "Playfair Display", Georgia, "Times New Roman", serif;
+  --sans: "Inter", "Helvetica Neue", Arial, sans-serif;
 
-  --heat-0: #1b3a2f;
-  --heat-1: #3e4a1e;
-  --heat-2: #6e4a16;
-  --heat-3: #8f3418;
-  --heat-4: #a81e1e;
-  --heat-low-text: #9aa1a9;
-  --heat-high-text: #e6e8ea;
-  --heat-top-text: #f2f3f4;
-  --heat-hollow-border: #2a2f35;
-
-  --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-
-  --text-40: 40px;
-  --text-28: 28px;
-  --text-22: 22px;
-  --text-18: 18px;
-  --text-15: 15px;
-  --text-13: 13px;
-  --text-11: 11px;
-
-  --max-width: 1120px;
-  --gutter: 32px;
-  --block-gap: 40px;
-  --radius-cell: 6px;
-  --radius-control: 8px;
-  --radius-modal: 12px;
+  --heat-0: #1b2a27;
+  --heat-1: #23413a;
+  --heat-2: #2f5d46;
+  --heat-3: #7a6a34;
+  --heat-4: #a34a34;
 }

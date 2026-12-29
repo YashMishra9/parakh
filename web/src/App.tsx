@@ -36,22 +36,22 @@ function getHandleFromPath(pathname: string): string | null {
   return match ? decodeURIComponent(match[1]) : null;
 }
 
-function RefreshIcon() {
+function renderDiagnosisSentence(data: FullAnalysis) {
+  const sentence = data.diagnosis.sentence;
+  const tag = data.diagnosis.cell?.tag;
+  if (!tag) {
+    return sentence;
+  }
+  const idx = sentence.indexOf(tag);
+  if (idx === -1) {
+    return sentence;
+  }
   return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M21 12a9 9 0 1 1-2.64-6.36" />
-      <polyline points="21 3 21 9 15 9" />
-    </svg>
-  );
-}
-
-function CardIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="3" y="4" width="18" height="16" rx="2" />
-      <line x1="7" y1="9" x2="17" y2="9" />
-      <line x1="7" y1="13" x2="13" y2="13" />
-    </svg>
+    <>
+      {sentence.slice(0, idx)}
+      <em>{tag}</em>
+      {sentence.slice(idx + tag.length)}
+    </>
   );
 }
 
@@ -84,45 +84,31 @@ function Header(props: {
         >
           {APP_NAME}
         </a>
-        <span className="header-handle">{props.handle}</span>
-        {ratingText && <span className="header-rating">{ratingText}</span>}
       </div>
       <div className="header-right">
+        <span className="header-handle">{props.handle}</span>
+        {ratingText && <span className="header-rating">{ratingText}</span>}
         {props.ageSeconds != null && (
           <span className="header-age">{humanizeAge(props.ageSeconds)} ago</span>
         )}
-        <button
-          type="button"
-          className="btn btn-compact header-text-btn"
-          onClick={props.onRefresh}
-        >
-          refresh
-        </button>
-        <button
-          type="button"
-          className="btn btn-compact header-text-btn"
-          onClick={props.onShareCard}
-          disabled={!props.onShareCard}
-        >
-          card
-        </button>
-        <button
-          type="button"
-          className="header-icon-btn"
-          onClick={props.onRefresh}
-          aria-label="Refresh"
-        >
-          <RefreshIcon />
-        </button>
-        <button
-          type="button"
-          className="header-icon-btn"
-          onClick={props.onShareCard}
-          disabled={!props.onShareCard}
-          aria-label="Share card"
-        >
-          <CardIcon />
-        </button>
+        <div className="header-actions">
+          <button
+            type="button"
+            className="btn-text-label"
+            onClick={props.onRefresh}
+          >
+            refresh
+          </button>
+          {props.onShareCard && (
+            <button
+              type="button"
+              className="btn-text-label"
+              onClick={props.onShareCard}
+            >
+              card
+            </button>
+          )}
+        </div>
       </div>
     </header>
   );
@@ -195,10 +181,16 @@ function Landing(props: {
 
   return (
     <div className="landing-shell">
-      <div className="landing-spacer" />
+      <header className="site-header site-header-landing">
+        <span className="header-wordmark">{APP_NAME}</span>
+        <span className="header-right-meta">
+          Codeforces &middot; public data &middot; no login
+        </span>
+      </header>
       <main className="landing-core">
-        <span className="landing-wordmark">{APP_NAME}</span>
-        <h1 className="landing-heading">Find out what you actually fail at.</h1>
+        <h1 className="landing-heading">
+          Find out what you actually <em>fail</em> at.
+        </h1>
         <p className="landing-sub">
           A Codeforces handle in. The tags and the ratings where you lose, and twenty problems to fix it.
         </p>
@@ -215,18 +207,17 @@ function Landing(props: {
             autoComplete="off"
             spellCheck={false}
           />
-          <button type="submit" className="btn btn-primary">
-            Analyze
+          <button type="submit" className="btn-arrow" aria-label="Analyze">
+            &rarr;
           </button>
         </form>
-        <p className="landing-meta">Public data only. No login. Cached for 30 minutes.</p>
         <p className="landing-examples">
           Try{" "}
-          <button type="button" className="btn-link mono" onClick={() => tryExample("tourist")}>
+          <button type="button" className="btn-link" onClick={() => tryExample("tourist")}>
             tourist
           </button>
           ,{" "}
-          <button type="button" className="btn-link mono" onClick={() => tryExample("Fefer_Ivan")}>
+          <button type="button" className="btn-link" onClick={() => tryExample("Fefer_Ivan")}>
             Fefer_Ivan
           </button>
           , or{" "}
@@ -240,11 +231,12 @@ function Landing(props: {
           >
             your own
           </button>
-          .
+          . Cached for thirty minutes.
         </p>
       </main>
-      <footer className="landing-footer">
-        Built on the public Codeforces API. Not affiliated with Codeforces.
+      <footer className="page-footer">
+        <span>Built on the public Codeforces API</span>
+        <span>Not affiliated with Codeforces</span>
       </footer>
     </div>
   );
@@ -258,17 +250,6 @@ function LoadingView(props: {
   onHome: () => void;
   onRefresh: () => void;
 }) {
-  const stageLabel =
-    props.stage === "submissions"
-      ? "Reading submissions"
-      : props.stage === "problems"
-        ? "Reading the problem set"
-        : props.stage === "tags"
-          ? props.tagCount
-            ? `Scoring ${props.tagCount} tags`
-            : "Scoring tags"
-          : "Picking 20 problems";
-
   return (
     <div className="page">
       <Header
@@ -277,30 +258,19 @@ function LoadingView(props: {
         onHome={props.onHome}
         onRefresh={props.onRefresh}
       />
-      <div className="loading-status">
+      <div className="loading-status" role="status" aria-live="polite">
         <div className="stage-line">
-          <span className="stage-left">
-            <span className="spinner" aria-hidden="true" />
-            <span>{stageLabel}</span>
-          </span>
+          <span className="loading-label">Analyzing</span>
           {props.stage === "submissions" && props.fetched > 0 && (
-            <span className="mono">{props.fetched.toLocaleString("en-US")}</span>
+            <span className="loading-count">
+              {props.fetched.toLocaleString("en-US")}
+            </span>
           )}
         </div>
+        <div className="loading-bar" aria-hidden="true" />
         <p className="loading-note">
           First run takes about 20 seconds. That is one request every two seconds, which is Codeforces&apos; rule, not ours.
         </p>
-      </div>
-      <div className="skeleton-bar" aria-hidden="true" />
-      <div className="skeleton-heatmap" aria-hidden="true">
-        {Array.from({ length: 6 }, (_, row) => (
-          <div key={row} className="skeleton-row">
-            <div className="skeleton-tag" />
-            {Array.from({ length: 8 }, (_, col) => (
-              <div key={col} className="skeleton-cell" />
-            ))}
-          </div>
-        ))}
       </div>
     </div>
   );
@@ -415,16 +385,18 @@ function DiagnosisBlocks(props: {
             </p>
           </>
         ) : (
-          <p className="diagnosis-sentence">{data.diagnosis.sentence}</p>
+          <p className="diagnosis-sentence">{renderDiagnosisSentence(data)}</p>
         )}
       </section>
 
-      <Heatmap bands={data.bands} cells={data.cells} grid={data.grid} />
-      <WeakSpots
-        handle={data.user.handle}
-        weak={data.weak}
-        canExportPng={!isThinHistory && data.diagnosis.kind !== "empty"}
-      />
+      <div className="analysis-pair">
+        <Heatmap bands={data.bands} cells={data.cells} grid={data.grid} />
+        <WeakSpots
+          handle={data.user.handle}
+          weak={data.weak}
+          canExportPng={!isThinHistory && data.diagnosis.kind !== "empty"}
+        />
+      </div>
       <NextTwenty
         items={data.next}
         meta={data.nextMeta}
@@ -472,6 +444,22 @@ function ResultView(props: {
         onShareCard={() => setCardOpen(true)}
       />
       <DiagnosisBlocks data={data} onRefresh={props.onRefresh} />
+      <footer className="page-footer">
+        <div className="footer-links">
+          <a href="#next-twenty">Next twenty</a>
+          <span aria-hidden="true">&middot;</span>
+          <a href="#upsolve">Upsolve</a>
+          <span aria-hidden="true">&middot;</span>
+          <a href="#trend">Trend</a>
+        </div>
+        <button
+          type="button"
+          className="btn-text-label"
+          onClick={() => setCardOpen(true)}
+        >
+          Share card
+        </button>
+      </footer>
       {cardOpen && (
         <ShareCardModal
           handle={data.user.handle}
@@ -570,7 +558,7 @@ function CompareView(props: {
                 </div>
                 <button
                   type="button"
-                  className="btn btn-compact"
+                  className="btn-text-label"
                   onClick={() => setCardTarget(item)}
                 >
                   card
@@ -581,6 +569,10 @@ function CompareView(props: {
           );
         })}
       </div>
+      <footer className="page-footer">
+        <span>Built on the public Codeforces API</span>
+        <span>Not affiliated with Codeforces</span>
+      </footer>
       {cardTarget && (
         <ShareCardModal
           handle={cardTarget.user.handle}
