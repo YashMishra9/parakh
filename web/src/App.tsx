@@ -3,6 +3,7 @@ import { APP_NAME } from "../../src/shared/config.js";
 import { fetchJob, startAnalysis } from "./api.js";
 import { AbilityProfile, GapMap } from "./components/AbilityProfile.js";
 import { Heatmap } from "./components/Heatmap.js";
+import { Prescription } from "./components/Prescription.js";
 import { ShareCardModal } from "./components/ShareCardModal.js";
 import { TargetPlanner } from "./components/TargetPlanner.js";
 import {
@@ -359,6 +360,10 @@ function DiagnosisBlocks(props: {
       )}
 
       <GapMap profile={data.profile} />
+      <Prescription
+        items={data.prescription}
+        provisional={data.profile.provisional}
+      />
     </>
   );
 }
@@ -389,6 +394,8 @@ function ResultView(props: {
           <a href="#profile">Profile</a>
           <span aria-hidden="true">&middot;</span>
           <a href="#gap-map">Gap map</a>
+          <span aria-hidden="true">&middot;</span>
+          <a href="#prescription">Prescription</a>
         </div>
         <button
           type="button"
